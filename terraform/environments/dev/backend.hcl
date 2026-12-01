@@ -2,5 +2,5 @@
 resource_group_name  = "<state-rg>"
 storage_account_name = "<statestorageaccount>"
 container_name       = "tfstate"
-key                  = "s141d01/kvpoc.tfstate"
+key                  = "d141d01/kvpoc.tfstate"
 use_azuread_auth     = true

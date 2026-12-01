@@ -1,7 +1,7 @@
 variable "project_code" {
-  description = "Project code from the Organisational Naming Standards. DSI is s141."
+  description = "Project code from the Organisational Naming Standards. DSI is d141."
   type        = string
-  default     = "s141"
+  default     = "d141"
 }
 
 variable "environment_type" {
@@ -51,6 +51,6 @@ variable "application_tier" {
 }
 
 variable "group_index" {
-  description = "App Service Plan group index (the gN in s141p01-prestier-g5-asp)."
+  description = "App Service Plan group index (the gN in d141p01-prestier-g5-asp)."
   type        = number
 }

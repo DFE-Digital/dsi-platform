@@ -6,7 +6,7 @@ variable "environment_type" {
 }
 
 variable "environment_index" {
-  description = "Environment instance, e.g. 1 for s141d01."
+  description = "Environment instance, e.g. 1 for d141d01."
   type        = number
 }
 
