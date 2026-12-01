@@ -1,0 +1,64 @@
+# EXAMPLE ONLY: copy to .github/workflows/ in your repo and adjust paths.
+# Uses the SPN through an OIDC federated credential (no client secret stored in GitHub).
+# Required repo/environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID.
+# Follows the deployment doc: lint/validate, plan as its own stage, apply only from the reviewed plan.
+name: terraform-kv-poc
+
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev]
+        default: dev
+
+permissions:
+  id-token: write   # OIDC token for the SPN
+  contents: read
+
+env:
+  TF_ENV: ${{ inputs.environment || 'dev' }}
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+defaults:
+  run:
+    working-directory: terraform
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+      - run: terraform fmt -check -recursive
+      - run: terraform init -input=false -backend-config=environments/${TF_ENV}/backend.hcl
+      - run: terraform validate
+      - run: terraform plan -input=false -var-file=environments/${TF_ENV}/terraform.tfvars -out=tfplan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ env.TF_ENV }}
+          path: terraform/tfplan
+
+  apply:
+    if: github.event_name == 'workflow_dispatch'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}   # add required reviewers on the GitHub environment to gate apply
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ env.TF_ENV }}
+          path: terraform
+      - run: terraform init -input=false -backend-config=environments/${TF_ENV}/backend.hcl
+      - run: terraform apply -input=false tfplan

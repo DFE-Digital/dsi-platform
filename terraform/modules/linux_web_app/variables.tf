@@ -1,0 +1,54 @@
+variable "name" {
+  type = string
+}
+
+variable "resource_group_name" {
+  type = string
+}
+
+variable "location" {
+  type = string
+}
+
+variable "service_plan_id" {
+  type = string
+}
+
+variable "identity_type" {
+  description = "SystemAssigned or UserAssigned."
+  type        = string
+  default     = "UserAssigned"
+
+  validation {
+    condition     = contains(["SystemAssigned", "UserAssigned"], var.identity_type)
+    error_message = "identity_type must be SystemAssigned or UserAssigned."
+  }
+}
+
+variable "user_assigned_identity_id" {
+  description = "Resource id of the user-assigned identity. Required when identity_type is UserAssigned."
+  type        = string
+  default     = null
+}
+
+variable "virtual_network_subnet_id" {
+  description = "Subnet for regional VNet integration (delegated to Microsoft.Web/serverFarms). Null to skip."
+  type        = string
+  default     = null
+}
+
+variable "dotnet_version" {
+  description = "GUESS: .NET version for the stack. Profile is moving to .NET; change to match the app."
+  type        = string
+  default     = "8.0"
+}
+
+variable "app_settings" {
+  type    = map(string)
+  default = {}
+}
+
+variable "tags" {
+  type    = map(string)
+  default = {}
+}
