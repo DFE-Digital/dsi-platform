@@ -1,7 +1,12 @@
 name: Terraform State Bootstrap
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "terraform-state-config/**"
+      - ".github/workflows/terraform-state-bootstrap.yml"
 
 permissions:
   contents: read

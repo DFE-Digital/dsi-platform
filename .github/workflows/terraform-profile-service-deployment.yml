@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - "**"
+    paths:
+      - "terraform/**"
+      - ".github/workflows/profile-service-deployment.yml"
 
 permissions:
   contents: read
