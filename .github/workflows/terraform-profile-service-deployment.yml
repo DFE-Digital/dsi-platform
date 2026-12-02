@@ -67,7 +67,9 @@ jobs:
       - name: Terraform Plan
         working-directory: terraform
         run: |
-          terraform plan -out=tfplan
+          terraform plan \
+            -var-file=environments/dev/terraform.tfvars \
+            -out=tfplan
 
       - name: Terraform Apply
         if: github.ref == 'refs/heads/main'
