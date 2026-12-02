@@ -1,0 +1,76 @@
+# Template: static checks that need no Azure access.
+# fmt -> validate -> tflint -> checkov. Each step writes to the job summary.
+name: terraform-quality
+description: Format check, validate, TFLint and Checkov security scan for a Terraform root module.
+
+inputs:
+  working-directory:
+    description: Directory holding the root Terraform configuration (already initialised with -backend=false).
+    required: true
+  tflint-version:
+    description: Pinned TFLint version.
+    required: true
+  checkov-version:
+    description: Pinned Checkov version (PyPI).
+    required: true
+  var-file:
+    description: Optional tfvars file (relative to working-directory) so TFLint evaluates real values.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: terraform fmt -check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -uo pipefail
+        if ! terraform fmt -check -recursive -diff; then
+          echo "::error::Terraform files are not formatted. Run 'terraform fmt -recursive' and commit."
+          echo "### :x: terraform fmt failed — run \`terraform fmt -recursive\`" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+        fi
+        echo "### :white_check_mark: terraform fmt" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: terraform validate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        terraform validate -no-color
+        echo "### :white_check_mark: terraform validate" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Install TFLint ${{ inputs.tflint-version }}
+      uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+      with:
+        tflint_version: ${{ inputs.tflint-version }}
+
+    - name: TFLint
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GITHUB_TOKEN: ${{ github.token }} # avoids rate limits when downloading the azurerm ruleset
+        VAR_FILE: ${{ inputs.var-file }}
+      run: |
+        set -euo pipefail
+        tflint --init
+        args=(--recursive --format=compact)
+        if [[ -n "${VAR_FILE}" ]]; then args+=(--var-file="$(realpath "${VAR_FILE}")"); fi
+        tflint "${args[@]}"
+        echo "### :white_check_mark: TFLint" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Checkov security scan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CHECKOV_VERSION: ${{ inputs.checkov-version }}
+      run: |
+        set -uo pipefail
+        python3 -m pip install --quiet --disable-pip-version-check "checkov==${CHECKOV_VERSION}"
+        # Config (framework, skips with reasons) lives in .checkov.yaml beside the Terraform.
+        checkov --directory . --config-file .checkov.yaml --output cli --output github_failed_only \
+          --output-file-path console,checkov-results.md
+        rc=$?
+        { echo "### Checkov"; echo; cat checkov-results.md 2>/dev/null || echo "No failed checks."; } >> "$GITHUB_STEP_SUMMARY"
+        exit $rc

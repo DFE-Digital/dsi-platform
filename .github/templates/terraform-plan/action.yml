@@ -1,0 +1,101 @@
+# Template: plan, produce a readable what-if (before vs after), publish it, and save the exact plan.
+# Requires: Terraform initialised against the real backend, ARM_* OIDC env set on the job.
+name: terraform-plan
+description: terraform plan -out, before/after summary to job summary and PR comment, plan uploaded as an artifact.
+
+inputs:
+  working-directory:
+    required: true
+  var-file:
+    description: tfvars file relative to working-directory.
+    required: true
+  title:
+    description: Heading for the summary/comment, e.g. "kv-poc / dev".
+    required: true
+  artifact-name:
+    description: Artifact name for the saved plan (the apply job downloads this).
+    required: true
+  retention-days:
+    description: How long to keep the plan artifact. Plans can contain sensitive values; keep this short.
+    required: false
+    default: "7"
+  comment-on-pr:
+    description: Post/update a PR comment with the summary (needs pull-requests write).
+    required: false
+    default: "true"
+
+outputs:
+  has-changes:
+    description: "true when the plan contains changes."
+    value: ${{ steps.plan.outputs.has_changes }}
+  plan-sha256:
+    description: SHA-256 of the saved plan file, checked again before apply.
+    value: ${{ steps.plan.outputs.sha256 }}
+
+runs:
+  using: composite
+  steps:
+    - name: terraform plan
+      id: plan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VAR_FILE: ${{ inputs.var-file }}
+      run: |
+        set -uo pipefail
+        # -detailed-exitcode: 0 = no changes, 1 = error, 2 = changes present
+        terraform plan -no-color -lock-timeout=5m -var-file="${VAR_FILE}" -out=tfplan -detailed-exitcode | tee plan-raw.txt
+        rc=${PIPESTATUS[0]}
+        if [[ $rc -eq 1 ]]; then
+          echo "::error::terraform plan failed"
+          exit 1
+        fi
+        echo "has_changes=$([[ $rc -eq 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        terraform show -no-color tfplan > plan.txt
+        terraform show -json tfplan > plan.json
+        echo "sha256=$(sha256sum tfplan | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+    - name: Build what-if summary
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TITLE: ${{ inputs.title }}
+        SCRIPT: ${{ github.action_path }}/plan_summary.py
+      run: |
+        set -euo pipefail
+        python3 "${SCRIPT}" plan.json plan.txt "${TITLE}" > plan-summary.md
+        cat plan-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Comment on pull request
+      if: github.event_name == 'pull_request' && inputs.comment-on-pr == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+        MARKER: "<!-- terraform-plan:${{ inputs.artifact-name }} -->"
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        { echo "${MARKER}"; cat plan-summary.md; echo; echo "_Commit ${GITHUB_SHA::7} · [workflow run](${RUN_URL})_"; } > comment.md
+        # Update the existing plan comment for this stack/env instead of adding a new one each push.
+        existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
+          --jq "[.[] | select(.body | startswith(\"${MARKER}\"))][0].id // empty")
+        if [[ -n "${existing}" ]]; then
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -F body=@comment.md > /dev/null
+        else
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F body=@comment.md > /dev/null
+        fi
+
+    - name: Upload plan artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ inputs.working-directory }}/tfplan
+          ${{ inputs.working-directory }}/plan.txt
+          ${{ inputs.working-directory }}/plan.json
+          ${{ inputs.working-directory }}/plan-summary.md
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+        overwrite: true

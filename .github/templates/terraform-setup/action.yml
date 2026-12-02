@@ -1,0 +1,47 @@
+# Template: install a pinned Terraform and run `terraform init`.
+# Used by every job that runs Terraform, so the version and init flags live in one place.
+name: terraform-setup
+description: Install pinned Terraform and initialise the working directory (with or without the remote backend).
+
+inputs:
+  terraform-version:
+    description: Exact Terraform version (pinned, never "latest").
+    required: true
+  working-directory:
+    description: Directory holding the root Terraform configuration.
+    required: true
+  backend-config:
+    description: Path (relative to working-directory) of the backend .hcl file. Leave empty to init without a backend (no Azure access needed).
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install Terraform ${{ inputs.terraform-version }}
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ inputs.terraform-version }}
+        # Raw exit codes and output; the wrapper interferes with -detailed-exitcode and redirection.
+        terraform_wrapper: false
+
+    - name: Terraform init
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BACKEND_CONFIG: ${{ inputs.backend-config }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${BACKEND_CONFIG}" ]]; then
+          echo "::group::terraform init (no backend)"
+          terraform init -backend=false -lockfile=readonly
+        else
+          if [[ ! -f "${BACKEND_CONFIG}" ]]; then
+            echo "::error::Backend config '${BACKEND_CONFIG}' not found in ${PWD}"
+            exit 1
+          fi
+          echo "::group::terraform init (backend: ${BACKEND_CONFIG})"
+          # -lockfile=readonly: provider versions/hashes must come from the committed .terraform.lock.hcl
+          terraform init -backend-config="${BACKEND_CONFIG}" -lockfile=readonly
+        fi
+        echo "::endgroup::"

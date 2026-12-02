@@ -1,0 +1,104 @@
+# Pipeline for the web app + Key Vault (managed identity) proof of concept.
+#
+#   PR to main          -> quality + plan (what-if posted on the PR). Never applies.
+#   push to main        -> quality + plan -> manual approval -> apply -> verify KV reference
+#   manual (dispatch)   -> plan, and apply only if "apply" is ticked and the run is on main
+#   weekday schedule    -> plan only, to surface drift
+#
+# All logic is in .github/workflows/template-terraform.yml and .github/templates/*.
+# To add an environment, add environments/<env>/ files and another job calling the template.
+name: terraform-kv-poc
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"                                   # GUESS: path of this stack in dsi-platform
+      - ".github/workflows/terraform-kv-poc.yml"
+      - ".github/workflows/template-terraform.yml"
+      - ".github/templates/terraform-*/**"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-kv-poc.yml"
+      - ".github/workflows/template-terraform.yml"
+      - ".github/templates/terraform-*/**"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply after plan (main branch only; still needs approval)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 6 * * 1-5" # 06:00 UTC weekdays: drift check, plan only
+
+permissions: {}
+
+# One deployment per stack/environment at a time; never cancel a run that may be applying.
+# PR runs get their own group and newer pushes cancel older PR plans.
+concurrency:
+  group: terraform-kv-poc-dev-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dev:
+    name: dev
+    uses: ./.github/workflows/template-terraform.yml
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    with:
+      stack: kv-poc
+      environment: dev
+      working-directory: terraform           # GUESS: change to where this Terraform lives in the repo
+      deploy-environment: dev-deploy         # matches the SPN federated credential subject
+      approval-environment: dev-approval     # create with required reviewers (see README)
+      apply: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.apply)) }}
+      terraform-version: "1.17.2"
+      tflint-version: "v0.66.0"
+      checkov-version: "3.4.14"
+
+  verify:
+    name: Verify Key Vault reference (dev)
+    needs: dev
+    if: needs.dev.outputs.applied == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev-deploy
+    permissions:
+      id-token: write
+    env:
+      WEB_APP_ID: ${{ fromJSON(needs.dev.outputs.terraform-outputs).web_app_id }}
+      SETTING: ${{ fromJSON(needs.dev.outputs.terraform-outputs).key_vault_reference_setting_name }}
+    steps:
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Wait for the reference to resolve
+        run: |
+          set -euo pipefail
+          url="https://management.azure.com${WEB_APP_ID}/config/configreferences/appsettings/${SETTING}?api-version=2023-12-01"
+          # App Service resolves references on start; a fresh role assignment can take a few minutes.
+          for attempt in $(seq 1 10); do
+            status=$(az rest --method get --url "${url}" --query properties.status -o tsv || true)
+            echo "Attempt ${attempt}: ${SETTING} status = ${status:-unknown}"
+            if [[ "${status}" == "Resolved" ]]; then
+              echo "### :white_check_mark: Key Vault reference \`${SETTING}\` resolved via managed identity" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if (( attempt == 3 )); then
+              echo "Restarting the web app to force a refresh"
+              az webapp restart --ids "${WEB_APP_ID}"
+            fi
+            sleep 30
+          done
+          details=$(az rest --method get --url "${url}" --query properties.details -o tsv || true)
+          echo "::error::Key Vault reference did not resolve: ${status:-unknown} ${details}"
+          echo "### :x: Key Vault reference \`${SETTING}\` not resolved: ${status:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          exit 1

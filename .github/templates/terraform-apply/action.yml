@@ -1,0 +1,66 @@
+# Template: apply EXACTLY the plan that was reviewed and approved.
+# Downloads the plan artifact, checks its SHA-256 against the plan job's output, then applies it.
+# Terraform itself refuses a stale plan (state changed since plan), so nothing un-reviewed is applied.
+name: terraform-apply
+description: Download the saved plan, verify it, terraform apply it, and publish outputs.
+
+inputs:
+  working-directory:
+    required: true
+  artifact-name:
+    required: true
+  plan-sha256:
+    description: Expected SHA-256 of the plan file (from the plan job).
+    required: true
+
+outputs:
+  outputs-json:
+    description: Non-sensitive Terraform outputs as JSON.
+    value: ${{ steps.outputs.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download plan
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}
+
+    - name: Verify plan integrity
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        EXPECTED: ${{ inputs.plan-sha256 }}
+      run: |
+        set -euo pipefail
+        actual=$(sha256sum tfplan | cut -d' ' -f1)
+        if [[ "${actual}" != "${EXPECTED}" ]]; then
+          echo "::error::Plan file checksum mismatch (expected ${EXPECTED}, got ${actual}). Refusing to apply."
+          exit 1
+        fi
+        echo "Plan checksum verified: ${actual}"
+
+    - name: terraform apply (saved plan)
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        terraform apply -no-color -input=false -lock-timeout=5m tfplan
+
+    - name: Publish outputs
+      id: outputs
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        # Drop sensitive outputs before they reach logs or job outputs.
+        json=$(terraform output -json | jq -c 'with_entries(select(.value.sensitive == false) | .value = .value.value)')
+        echo "json=${json}" >> "$GITHUB_OUTPUT"
+        {
+          echo "### :rocket: Applied"
+          echo
+          echo '| Output | Value |'
+          echo '|---|---|'
+          jq -r 'to_entries[] | "| `\(.key)` | `\(.value | tostring | gsub("\\|"; "\\|"))` |"' <<< "${json}"
+        } >> "$GITHUB_STEP_SUMMARY"
