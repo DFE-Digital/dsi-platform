@@ -188,7 +188,7 @@ jobs:
       terraform-outputs: ${{ steps.apply.outputs.outputs-json }}
     steps:
       - name: Checkout (same commit as the plan)
-        uses: uses: actions/checkout@v7
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
