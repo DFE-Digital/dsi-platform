@@ -52,7 +52,7 @@ jobs:
       - name: Terraform Init
         working-directory: terraform
         run: |
-          terraform init
+          terraform init -backend=false
 
       - name: Terraform Format Check
         working-directory: terraform
