@@ -52,8 +52,7 @@ jobs:
       - name: Terraform Init
         working-directory: terraform
         run: |
-          terraform init \
-            -backend-config=environments/dev/backend.hcl
+          terraform init
 
       - name: Terraform Format Check
         working-directory: terraform
