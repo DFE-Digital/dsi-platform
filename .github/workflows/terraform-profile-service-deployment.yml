@@ -67,9 +67,8 @@ jobs:
       - name: Terraform Plan
         working-directory: terraform
         run: |
-          terraform plan \
-            -refresh=false \
-            -var-file=environments/dev/terraform.tfvars
+          terraform init -reconfigure \
+            -backend-config=environments/dev/backend.hcl
 
       - name: Terraform Apply
         if: github.ref == 'refs/heads/main'
