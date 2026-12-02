@@ -29,7 +29,7 @@ concurrency:
 jobs:
   dev:
     name: dev
-    uses: ./.github/workflows/template-terraform.yml
+    uses: ./.github/workflows/template-terraform-deployment.yml
     permissions:
       contents: read
       id-token: write
