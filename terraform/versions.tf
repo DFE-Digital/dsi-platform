@@ -5,7 +5,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 5.15"
+      version = "~> 4.0"
     }
     time = {
       source  = "hashicorp/time"
@@ -15,5 +15,5 @@ terraform {
 
   # Partial configuration: values come from environments/<env>/backend.hcl at init time.
   # Auth to the state storage account uses the same SPN via Entra ID (no storage keys).
-  backend "azurerm" {}
+  # backend "azurerm" {}
 }

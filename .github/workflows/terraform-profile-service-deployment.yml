@@ -52,7 +52,7 @@ jobs:
       - name: Terraform Init
         working-directory: terraform
         run: |
-          terraform init -backend=false
+          terraform init -reconfigure
 
       - name: Terraform Format Check
         working-directory: terraform
@@ -67,8 +67,7 @@ jobs:
       - name: Terraform Plan
         working-directory: terraform
         run: |
-          terraform init -reconfigure \
-            -backend-config=environments/dev/backend.hcl
+          terraform plan -out=tfplan
 
       - name: Terraform Apply
         if: github.ref == 'refs/heads/main'
