@@ -41,9 +41,11 @@ jobs:
 
           wget -q "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
 
-          unzip -q "terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          unzip -o -q "terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
 
-          sudo mv terraform /usr/local/bin/
+          sudo rm -f /usr/local/bin/terraform
+
+          sudo mv -f terraform /usr/local/bin/
 
           terraform version
 
