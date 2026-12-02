@@ -7,15 +7,15 @@
 #
 # All logic is in .github/workflows/template-terraform.yml and .github/templates/*.
 # To add an environment, add environments/<env>/ files and another job calling the template.
-name: terraform-kv-poc
+name: Profile Service Deployment
 
 on:
   push:
     branches: ["**"]
     paths:
       - "terraform/**"
-      - ".github/workflows/terraform-kv-poc.yml"
-      - ".github/workflows/template-terraform.yml"
+      - ".github/workflows/terraform-profile-service-deployment.yml"
+      - ".github/workflows/template-terraform-deployment.yml"
       - ".github/templates/terraform-*/**"
 
 permissions: {}
