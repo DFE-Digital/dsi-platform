@@ -7,22 +7,22 @@
 #
 # All logic is in .github/workflows/template-terraform.yml and .github/templates/*.
 # To add an environment, add environments/<env>/ files and another job calling the template.
-name: terraform-kv-poc
+name: Profile Service Deployment
 
 on:
   pull_request:
     branches: [main]
     paths:
       - "terraform/**"                                   # GUESS: path of this stack in dsi-platform
-      - ".github/workflows/terraform-kv-poc.yml"
-      - ".github/workflows/template-terraform.yml"
+      - ".github/workflows/terraform-profile-service-deployment.yml"
+      - ".github/workflows/template-terraform-deployment.yml"
       - ".github/templates/terraform-*/**"
   push:
     branches: [main]
     paths:
       - "terraform/**"
-      - ".github/workflows/terraform-kv-poc.yml"
-      - ".github/workflows/template-terraform.yml"
+      - ".github/workflows/terraform-profile-service-deployment.yml"
+      - ".github/workflows/template-terraform-deployment.yml"
       - ".github/templates/terraform-*/**"
   workflow_dispatch:
     inputs:
@@ -30,8 +30,8 @@ on:
         description: Apply after plan (main branch only; still needs approval)
         type: boolean
         default: false
-  schedule:
-    - cron: "0 6 * * 1-5" # 06:00 UTC weekdays: drift check, plan only
+  #schedule:
+    #- cron: "0 6 * * 1-5" # 06:00 UTC weekdays: drift check, plan only
 
 permissions: {}
 
