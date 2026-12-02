@@ -19,7 +19,7 @@ runs:
   using: composite
   steps:
     - name: Install Terraform ${{ inputs.terraform-version }}
-      uses: hashicorp/setup-terraform@v4 # v4.0.1
+      uses: hashicorp/setup-terraform # v4.0.1
       with:
         terraform_version: ${{ inputs.terraform-version }}
         # Raw exit codes and output; the wrapper interferes with -detailed-exitcode and redirection.
