@@ -10,36 +10,21 @@
 name: terraform-kv-poc
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "terraform/**"                                   # GUESS: path of this stack in dsi-platform
-      - ".github/workflows/terraform-kv-poc.yml"
-      - ".github/workflows/template-terraform.yml"
-      - ".github/templates/terraform-*/**"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "terraform/**"
       - ".github/workflows/terraform-kv-poc.yml"
       - ".github/workflows/template-terraform.yml"
       - ".github/templates/terraform-*/**"
-  workflow_dispatch:
-    inputs:
-      apply:
-        description: Apply after plan (main branch only; still needs approval)
-        type: boolean
-        default: false
-  schedule:
-    - cron: "0 6 * * 1-5" # 06:00 UTC weekdays: drift check, plan only
 
 permissions: {}
 
 # One deployment per stack/environment at a time; never cancel a run that may be applying.
 # PR runs get their own group and newer pushes cancel older PR plans.
 concurrency:
-  group: terraform-kv-poc-dev-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: terraform-kv-poc-dev-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   dev:
