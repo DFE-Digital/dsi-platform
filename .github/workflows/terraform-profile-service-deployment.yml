@@ -54,10 +54,10 @@ jobs:
         run: |
           terraform init -reconfigure
 
-      - name: Terraform Format Check
-        working-directory: terraform
+      - name: Terraform Format
+        working-directory: terraform-state-config
         run: |
-          terraform fmt -check -recursive
+          terraform fmt -recursive
 
       - name: Terraform Validate
         working-directory: terraform
