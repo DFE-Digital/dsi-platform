@@ -33,25 +33,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install Terraform
-        run: |
-          set -euo pipefail
-
-          TERRAFORM_VERSION="1.12.2"
-
-          mkdir -p "$HOME/bin"
-
-          wget -q "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
-
-          unzip -o -q "terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
-
-          chmod +x terraform
-
-          mv terraform "$HOME/bin/terraform"
-
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-
-          "$HOME/bin/terraform" version
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
 
       - name: Azure Login
         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
@@ -59,6 +45,9 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Version
+        run: terraform version
 
       - name: Terraform Init
         working-directory: terraform
