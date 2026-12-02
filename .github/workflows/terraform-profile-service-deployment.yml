@@ -33,6 +33,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Terraform Version
+        run: terraform version
+
       - name: Install Terraform
         run: |
           set -euo pipefail
