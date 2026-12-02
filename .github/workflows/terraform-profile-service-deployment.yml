@@ -8,7 +8,6 @@ on:
 permissions:
   contents: read
   id-token: write
-  pull-requests: write
 
 concurrency:
   group: terraform-${{ github.ref_name }}
