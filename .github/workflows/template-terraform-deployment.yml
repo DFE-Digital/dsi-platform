@@ -131,7 +131,7 @@ jobs:
           fi
 
       - name: Checkout
-        uses: uses: actions/checkout@v7
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
