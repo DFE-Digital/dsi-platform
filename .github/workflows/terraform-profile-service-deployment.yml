@@ -54,44 +54,42 @@ jobs:
 
 
       - name: Show backend config
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           pwd
-          ls -la environments/dev
+          ls -la
           cat environments/dev/backend.hcl
 
       - name: Terraform Init
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
-          terraform init \
-            -reconfigure \
-            -backend-config=environments/dev/backend.hcl
+          terraform init -reconfigure
 
       - name: Terraform Format
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           terraform fmt -recursive
 
       - name: Terraform Validate
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           terraform validate
 
       - name: Terraform Plan
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           terraform plan \
-            -var-file=environments/dev/terraform.tfvars \
+            -var-file=../environments/dev/terraform.tfvars \
             -out=tfplan
 
       - name: Terraform Apply
         if: github.ref == 'refs/heads/main'
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           terraform apply -auto-approve tfplan
 
       - name: Terraform Outputs
         if: github.ref == 'refs/heads/main'
-        working-directory: terraform
+        working-directory: terraform/deployment
         run: |
           terraform output
