@@ -5,7 +5,7 @@ on:
     branches:
       - "**"
     paths:
-      - "terraform-state-config/**"
+      - "terraform/terraform-state-config/**"
       - ".github/workflows/terraform-state-bootstrap.yml"
 
 permissions:
@@ -43,13 +43,13 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Terraform Init
-        working-directory: terraform-state-config
+        working-directory: terraform/terraform-state-config
         run: terraform init
 
       - name: Terraform Plan
-        working-directory: terraform-state-config
+        working-directory: terraform/terraform-state-config
         run: terraform plan -out=tfplan
 
       - name: Terraform Apply
-        working-directory: terraform-state-config
+        working-directory: terraform/terraform-state-config
         run: terraform apply -auto-approve tfplan
