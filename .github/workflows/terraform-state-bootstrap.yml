@@ -48,8 +48,15 @@ jobs:
 
       - name: Terraform Plan
         working-directory: terraform/terraform-state-config
-        run: terraform plan -out=tfplan
+        run: |
+          terraform plan \
+            -var-file=environments/dev/terraform.tfvars \
+            -out=tfplan
 
       - name: Terraform Apply
         working-directory: terraform/terraform-state-config
-        run: terraform apply -auto-approve tfplan
+        run: |
+          terraform apply \
+            -auto-approve \
+            -var-file=environments/dev/terraform.tfvars \
+            tfplan
