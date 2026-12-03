@@ -52,14 +52,6 @@ jobs:
       - name: Terraform Version
         run: terraform version
 
-
-      - name: Show backend config
-        working-directory: terraform/deployment
-        run: |
-          pwd
-          ls -la
-          cat environments/dev/backend.hcl
-
       - name: Terraform Init
         working-directory: terraform/deployment
         run: |
