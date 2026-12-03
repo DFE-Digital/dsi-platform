@@ -89,7 +89,7 @@ jobs:
             -out=tfplan
 
       - name: Terraform Apply
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/feature/DSI-9233-profile-service-poc'
         working-directory: terraform/deployment
         run: |
           terraform apply -auto-approve tfplan
