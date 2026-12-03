@@ -1,15 +1,15 @@
 # Encodes the DSI "Organisational Naming Standards" in one place so every
 # module gets its names from here rather than building strings itself.
 #
-#   org prefix        <project-code><env-type><env-index>[-<location>]   e.g. d141d01, d141d01-neu
-#   resource group    <org-prefix>-<application-short-name>              e.g. d141d01-pfl
-#   app service plan  <org-prefix>-<application-tier>-g<group-index>-asp e.g. d141d01-prestier-g5-asp
-#   app service       <org-prefix>-<project-name>-<application-short-name> e.g. d141d01-signin-pfl
+#   org prefix        <project-code><env-type><env-index>[-<location>]   e.g. s141d01, s141d01-neu
+#   resource group    <org-prefix>-<application-short-name>              e.g. s141d01-pfl
+#   app service plan  <org-prefix>-<application-tier>-g<group-index>-asp e.g. s141d01-prestier-g5-asp
+#   app service       <org-prefix>-<project-name>-<application-short-name> e.g. s141d01-signin-pfl
 #   subnet            <org-prefix>-<application-tier>-g<group-index>-sn
 #   virtual network   <org-prefix>-<project-name>-shd-vnet
 #
 # Not covered by the standard (GUESSES, following the same shape):
-#   key vault         <org-prefix>-<project-name>-<app>-kv   (diagram shows d141p01-signin-kv / -shd-kv)
+#   key vault         <org-prefix>-<project-name>-<app>-kv   (diagram shows s141p01-signin-kv / -shd-kv)
 #   managed identity  <org-prefix>-<project-name>-<app>-uami
 #   private endpoint  <org-prefix>-<project-name>-<app>-kv-pe
 

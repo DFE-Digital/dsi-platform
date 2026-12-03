@@ -6,7 +6,7 @@ variable "environment_type" {
 }
 
 variable "environment_index" {
-  description = "Environment instance, e.g. 1 for d141d01."
+  description = "Environment instance, e.g. 1 for s141d01."
   type        = number
 }
 
@@ -52,9 +52,16 @@ variable "dotnet_version" {
 
 # ---- Key Vault -----------------------------------------------------------------
 
-variable "kv_purge_protection_enabled" {
-  type    = bool
-  default = true
+variable "kv_public_network_access_enabled" {
+  description = "Keep false: the Key Vault guardrail policy denies vaults with public access. Access is then via private endpoint only."
+  type        = bool
+  default     = false
+}
+
+variable "test_secret_expiration_date" {
+  description = "RFC 3339 expiry for the test secret (Key Vault guardrail: secrets must expire)."
+  type        = string
+  default     = "2027-12-31T00:00:00Z"
 }
 
 variable "kv_soft_delete_retention_days" {

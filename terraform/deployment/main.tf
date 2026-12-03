@@ -34,18 +34,18 @@ module "identity" {
 # ---- Key Vault (RBAC only, no access policies) --------------------------------------
 
 module "key_vault" {
-  source = "../modules/key_vault"
+  source = "./modules/key_vault"
 
-  name                       = module.naming.key_vault
-  resource_group_name        = module.resource_group.name
-  location                   = var.location
-  tenant_id                  = data.azurerm_client_config.current.tenant_id
-  purge_protection_enabled   = var.kv_purge_protection_enabled
-  soft_delete_retention_days = var.kv_soft_delete_retention_days
-  private_access_only        = local.private
-  allowed_ip_ranges          = local.private ? var.deployer_ip_ranges : []
-  tags                       = local.tags
+  name                          = module.naming.key_vault
+  resource_group_name           = module.resource_group.name
+  location                      = var.location
+  tenant_id                     = data.azurerm_client_config.current.tenant_id
+  soft_delete_retention_days    = var.kv_soft_delete_retention_days
+  public_network_access_enabled = var.kv_public_network_access_enabled
+  allowed_ip_ranges             = var.deployer_ip_ranges
+  tags                          = local.tags
 }
+
 
 module "key_vault_private_endpoint" {
   source = "../modules/private_endpoint"
@@ -59,19 +59,6 @@ module "key_vault_private_endpoint" {
   subresource_name    = "vault"
   private_dns_zone_id = var.private_networking.key_vault_dns_zone_id
   tags                = local.tags
-}
-
-# ---- IAM on the vault ---------------------------------------------------------------
-
-# The deploying SPN needs to write the test secret. Remove this (and write secrets another
-# way) if the vault must hold no human/SPN data-plane access at all.
-module "kv_role_deployer" {
-  source = "../modules/role_assignment"
-
-  scope                = module.key_vault.id
-  role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.current.object_id
-  description          = "Terraform deployment SPN: write the KV connection test secret"
 }
 
 # Web app identity -> Key Vault Secrets User (read secret values only).
@@ -90,21 +77,19 @@ resource "time_sleep" "rbac_propagation" {
   create_duration = var.rbac_propagation_wait
 
   depends_on = [
-    module.kv_role_deployer,
     module.kv_role_app_uami,
     module.key_vault_private_endpoint,
   ]
 }
 
 module "kv_test_secret" {
-  source = "../modules/key_vault_secret"
+  source = "./modules/key_vault_secret"
 
-  name         = var.test_secret_name
-  key_vault_id = module.key_vault.id
-  value        = var.test_secret_value
-  tags         = local.tags
-
-  depends_on = [time_sleep.rbac_propagation]
+  name            = var.test_secret_name
+  key_vault_id    = module.key_vault.id
+  value           = var.test_secret_value
+  expiration_date = var.test_secret_expiration_date
+  tags            = local.tags
 }
 
 # ---- App Service -------------------------------------------------------------------

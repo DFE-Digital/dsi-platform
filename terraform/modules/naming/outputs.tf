@@ -1,5 +1,5 @@
 output "org_prefix" {
-  description = "Org name prefix, e.g. d141d01 or d141d01-neu."
+  description = "Org name prefix, e.g. s141d01 or s141d01-neu."
   value       = local.org_prefix
 }
 

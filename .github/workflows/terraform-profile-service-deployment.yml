@@ -10,7 +10,7 @@ on:
       - ".github/workflows/terraform-profile-service-deployment.yml"
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -100,6 +100,21 @@ jobs:
         working-directory: terraform/deployment
         run: |
           terraform apply -auto-approve tfplan
+
+      - name: Commit Terraform State
+        if: success()
+        working-directory: terraform/deployment
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add terraform.tfstate terraform.tfstate.backup || true
+
+          git diff --cached --quiet && exit 0
+
+          git commit -m "Update terraform state [skip ci]"
+
+          git push origin HEAD:${{ github.ref_name }}
 
       - name: Upload State
         if: always()

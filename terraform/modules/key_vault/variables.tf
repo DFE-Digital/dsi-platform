@@ -19,18 +19,21 @@ variable "soft_delete_retention_days" {
   default = 90
 }
 
-variable "purge_protection_enabled" {
-  description = "Cannot be turned off once on. Keep true outside development."
-  type        = bool
-  default     = true
-}
+variable "soft_delete_retention_days" {
+  description = "Soft-delete retention (7-90). Purge protection is always on, so a deleted vault name is reserved for this long."
+  type        = number
+  default     = 90
 
-variable "private_access_only" {
-  description = "Deny the public endpoint (except allowed_ip_ranges); access is via private endpoint only."
+  validation {
+    condition     = var.soft_delete_retention_days >= 7 && var.soft_delete_retention_days <= 90
+    error_message = "soft_delete_retention_days must be between 7 and 90."
+  }
+}
+variable "public_network_access_enabled" {
+  description = "Keep false to satisfy the Key Vault guardrail policy. When true, the firewall still denies by default and only allowed_ip_ranges get through."
   type        = bool
   default     = false
 }
-
 variable "allowed_ip_ranges" {
   description = "Public IPs/CIDRs allowed through the firewall in private mode, e.g. the deployment agent."
   type        = list(string)

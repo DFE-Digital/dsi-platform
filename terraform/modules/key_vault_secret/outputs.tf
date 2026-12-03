@@ -1,8 +1,12 @@
 output "name" {
-  value = azurerm_key_vault_secret.this.name
+  value = azapi_resource.this.name
+}
+
+output "id" {
+  value = azapi_resource.this.id
 }
 
 output "versionless_id" {
   description = "Secret URI without a version, so App Service always resolves the latest."
-  value       = azurerm_key_vault_secret.this.versionless_id
+  value       = azapi_resource.this.output.properties.secretUri
 }

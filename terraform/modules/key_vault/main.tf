@@ -1,3 +1,10 @@
+# Key Vault aligned with the Azure Policy "Key Vault guardrails" that deny non-compliant vaults
+# (RequestDisallowedByPolicy "Recommended guardrails must be enforced for Azure Key Vault").
+# The settings below are fixed, not variables, so a stack cannot drift out of policy:
+#   - purge protection ON (soft delete is always on; retention 7-90 days)
+#   - RBAC authorisation ON (no access policies)
+#   - public network access OFF by default, and the firewall denies by default
+#   - no implicit access for VM deployment, disk encryption or ARM template deployment
 resource "azurerm_key_vault" "this" {
   name                = var.name
   resource_group_name = var.resource_group_name
@@ -6,32 +13,24 @@ resource "azurerm_key_vault" "this" {
   sku_name            = "standard"
   tags                = var.tags
 
-  # RBAC only: no access policies exist, so the only way in is an Entra ID identity
-  # (the web app's managed identity) holding a data-plane role on this vault.
   rbac_authorization_enabled = true
 
-  # Nothing else may pull secrets out of this vault implicitly.
   enabled_for_deployment          = false
   enabled_for_disk_encryption     = false
   enabled_for_template_deployment = false
 
   soft_delete_retention_days = var.soft_delete_retention_days
-  purge_protection_enabled   = var.purge_protection_enabled
+  purge_protection_enabled   = true
 
-  # Public endpoint is off unless the deploying agent needs to reach it from listed IPs.
-  public_network_access_enabled = var.private_access_only ? length(var.allowed_ip_ranges) > 0 : true
+  # Off = reachable only through a private endpoint. Only turn on if the policy assignment allows it.
+  public_network_access_enabled = var.public_network_access_enabled
 
   network_acls {
-    # In private mode the vault denies everything except its private endpoint and listed IPs.
-    # "AzureServices" bypass is NOT used: App Service is not a trusted service for KV references.
-    # default_action = var.private_access_only ? "Deny" : "Allow"
-    # bypass         = "None"
-    # ip_rules       = var.allowed_ip_ranges
-
     default_action = "Deny"
-    bypass         = "None"
-    ip_rules       = []
-
+    # Trusted Microsoft services (e.g. Azure Backup, Defender). App Service Key Vault references are
+    # NOT a trusted service: the web app reaches the vault through VNet integration + private endpoint.
+    bypass   = "AzureServices"
+    ip_rules = var.public_network_access_enabled ? var.allowed_ip_ranges : []
   }
 
   lifecycle {
