@@ -88,6 +88,13 @@ jobs:
             -var-file=../environments/dev/terraform.tfvars \
             -out=tfplan
 
+
+      - name: Upload Terraform Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.run_number }}
+          path: terraform/deployment/tfplan
+
       - name: Terraform Apply
         if: github.ref == 'refs/heads/feature/DSI-9233-profile-service-poc'
         working-directory: terraform/deployment
