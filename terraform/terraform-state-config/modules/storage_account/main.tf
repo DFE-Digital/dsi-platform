@@ -8,3 +8,9 @@ resource "azurerm_storage_account" "this" {
   https_traffic_only_enabled = true
   tags = var.tags
 }
+
+resource "azurerm_storage_container" "this" {
+  name                  = var.container_name
+  storage_account_id    = azurerm_storage_account.this.id
+  container_access_type = "private"
+}

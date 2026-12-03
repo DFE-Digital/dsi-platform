@@ -13,6 +13,7 @@ module "storage_account" {
   name = var.storage_account_name
   location = var.location
   resource_group_name = module.resource_group.name
+  container_name = var.container_name
   tags = {
     environment = var.environment
     service = "profile-service"
