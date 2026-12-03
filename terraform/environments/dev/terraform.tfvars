@@ -7,7 +7,7 @@ location          = "westeurope"
 # Set to "pfl" only when baking this into Profile itself (names would then collide with existing resources).
 # Max 6 characters: Key Vault names are limited to 24 and "<prefix>-signin-<app>-kv" uses 18 already.
 # North Europe (-neu) leaves only 2, so the KV pattern there is an OPEN QUESTION (plan fails fast if too long).
-app_short_name = "profileservice"
+app_short_name = "profsvc"
 
 # Profile sits on prestier g5 in the architecture diagram.
 # GUESS: g9 so the PoC plan cannot be mistaken for an existing shared plan.
