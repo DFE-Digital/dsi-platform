@@ -53,6 +53,19 @@ jobs:
       - name: Terraform Version
         run: terraform version
 
+      - name: Download Previous State
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-state
+          path: terraform/deployment
+
+      - name: Show State Files
+        working-directory: terraform/deployment
+        run: |
+          ls -la
+
+
       - name: Terraform Init
         working-directory: terraform/deployment
         run: |
@@ -80,6 +93,15 @@ jobs:
         working-directory: terraform/deployment
         run: |
           terraform apply -auto-approve tfplan
+
+      - name: Upload State
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-state-${{ github.run_number }}
+          path: |
+            terraform/deployment/terraform.tfstate
+            terraform/deployment/terraform.tfstate.backup
 
       - name: Terraform Outputs
         if: github.ref == 'refs/heads/main'
