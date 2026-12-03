@@ -24,9 +24,14 @@ resource "azurerm_key_vault" "this" {
   network_acls {
     # In private mode the vault denies everything except its private endpoint and listed IPs.
     # "AzureServices" bypass is NOT used: App Service is not a trusted service for KV references.
-    default_action = var.private_access_only ? "Deny" : "Allow"
+    # default_action = var.private_access_only ? "Deny" : "Allow"
+    # bypass         = "None"
+    # ip_rules       = var.allowed_ip_ranges
+
+    default_action = "Deny"
     bypass         = "None"
-    ip_rules       = var.allowed_ip_ranges
+    ip_rules       = []
+
   }
 
   lifecycle {
