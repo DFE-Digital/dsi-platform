@@ -52,13 +52,23 @@ jobs:
       - name: Terraform Version
         run: terraform version
 
+
+      - name: Show backend config
+        working-directory: terraform
+        run: |
+          pwd
+          ls -la environments/dev
+          cat environments/dev/backend.hcl
+
       - name: Terraform Init
         working-directory: terraform
         run: |
-          terraform init -reconfigure
+          terraform init \
+            -reconfigure \
+            -backend-config=environments/dev/backend.hcl
 
       - name: Terraform Format
-        working-directory: terraform-state-config
+        working-directory: terraform
         run: |
           terraform fmt -recursive
 
