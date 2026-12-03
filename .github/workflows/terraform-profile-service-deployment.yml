@@ -1,12 +1,13 @@
 name: Profile Service Deployment
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - "**"
     paths:
       - "terraform/**"
-      - ".github/workflows/profile-service-deployment.yml"
+      - ".github/workflows/terraform-profile-service-deployment.yml"
 
 permissions:
   contents: read
