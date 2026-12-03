@@ -13,6 +13,7 @@ variable "location" {
 variable "tenant_id" {
   type = string
 }
+
 variable "soft_delete_retention_days" {
   description = "Soft-delete retention (7-90). Purge protection is always on, so a deleted vault name is reserved for this long."
   type        = number
