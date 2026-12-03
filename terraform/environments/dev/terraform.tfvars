@@ -3,6 +3,8 @@ environment_type  = "d"
 environment_index = 3
 location          = "westeurope"
 
+resource_group_name = "s141d03-prf-rg"
+
 # GUESS: "profileservice" keeps this PoC away from the live Profile app (d141d01-signin-pfl).
 # Set to "pfl" only when baking this into Profile itself (names would then collide with existing resources).
 # Max 6 characters: Key Vault names are limited to 24 and "<prefix>-signin-<app>-kv" uses 18 already.
