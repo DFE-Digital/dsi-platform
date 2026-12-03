@@ -34,7 +34,7 @@ module "identity" {
 # ---- Key Vault (RBAC only, no access policies) --------------------------------------
 
 module "key_vault" {
-  source = "./modules/key_vault"
+  source = "../modules/key_vault"
 
   name                          = module.naming.key_vault
   resource_group_name           = module.resource_group.name
@@ -83,7 +83,7 @@ resource "time_sleep" "rbac_propagation" {
 }
 
 module "kv_test_secret" {
-  source = "./modules/key_vault_secret"
+  source = "../modules/key_vault_secret"
 
   name            = var.test_secret_name
   key_vault_id    = module.key_vault.id
