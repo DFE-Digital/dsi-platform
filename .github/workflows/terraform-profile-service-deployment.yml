@@ -75,14 +75,14 @@ jobs:
             -var-file=../environments/dev/terraform.tfvars \
             -out=tfplan
 
-      # - name: Terraform Apply
-      #   if: github.ref == 'refs/heads/main'
-      #   working-directory: terraform/deployment
-      #   run: |
-      #     terraform apply -auto-approve tfplan
+      - name: Terraform Apply
+        if: github.ref == 'refs/heads/main'
+        working-directory: terraform/deployment
+        run: |
+          terraform apply -auto-approve tfplan
 
-      # - name: Terraform Outputs
-      #   if: github.ref == 'refs/heads/main'
-      #   working-directory: terraform/deployment
-      #   run: |
-      #     terraform output
+      - name: Terraform Outputs
+        if: github.ref == 'refs/heads/main'
+        working-directory: terraform/deployment
+        run: |
+          terraform output

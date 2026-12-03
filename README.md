@@ -14,15 +14,15 @@ behind private endpoints).
 
 | Resource | Name | Notes |
 |---|---|---|
-| Resource group | `d141d01-kvpoc` | `<prefix>-<app-short-name>` |
-| User-assigned identity | `d141d01-signin-kvpoc-uami` | name is a guess, not in the standard |
-| Key Vault | `d141d01-signin-kvpoc-kv` | RBAC only, no access policies |
+| Resource group | `d141d01-profileservice` | `<prefix>-<app-short-name>` |
+| User-assigned identity | `d141d01-signin-profileservice-uami` | name is a guess, not in the standard |
+| Key Vault | `d141d01-signin-profileservice-kv` | RBAC only, no access policies |
 | Secret | `kv-connection-test` | marker text, not a real secret; value is write-only (not in state) |
 | Role assignment | Key Vault Secrets User | web app identity, scoped to the vault |
 | Role assignment | Key Vault Secrets Officer | deploying SPN, so it can write the test secret |
 | App Service Plan | `d141d01-prestier-g9-asp` | Linux P1v3, as in the diagram |
-| Web app | `d141d01-signin-kvpoc` | app setting `KV_CONNECTION_TEST = @Microsoft.KeyVault(...)` |
-| Private endpoint (optional) | `d141d01-signin-kvpoc-kv-pe` | only when `private_networking.enabled = true` |
+| Web app | `d141d01-signin-profileservice` | app setting `KV_CONNECTION_TEST = @Microsoft.KeyVault(...)` |
+| Private endpoint (optional) | `d141d01-signin-profileservice-kv-pe` | only when `private_networking.enabled = true` |
 
 ## Layout
 
@@ -116,23 +116,23 @@ secret, wait a minute and run plan/apply again.
 2. **Portal:** web app, Settings, Environment variables. `KV_CONNECTION_TEST` shows *Source: Key vault*
    with a green tick.
 
-3. **Inside the app:** Development Tools, SSH (or `az webapp ssh -g d141d01-kvpoc -n d141d01-signin-kvpoc`), then
+3. **Inside the app:** Development Tools, SSH (or `az webapp ssh -g d141d01-profileservice -n d141d01-signin-profileservice`), then
    `echo $KV_CONNECTION_TEST`. It prints `Key Vault reference resolved via managed identity` instead of the
    `@Microsoft.KeyVault(...)` text.
 
 4. **Proof it is identity-only:** as yourself (even with Owner on the subscription),
-   `az keyvault secret show --vault-name d141d01-signin-kvpoc-kv -n kv-connection-test` returns **Forbidden**,
+   `az keyvault secret show --vault-name d141d01-signin-profileservice-kv -n kv-connection-test` returns **Forbidden**,
    because you hold no data-plane role on the vault.
 
 If you used `SystemAssigned`, or the status is not yet Resolved, restart the app to force a refresh:
-`az webapp restart -g d141d01-kvpoc -n d141d01-signin-kvpoc`. App Service otherwise re-checks references
+`az webapp restart -g d141d01-profileservice -n d141d01-signin-profileservice`. App Service otherwise re-checks references
 every 24 hours.
 
 ## Guesses and open questions
 
 These are marked `GUESS` in the code. Check them before applying.
 
-- **App short name `kvpoc`** and **plan group `g9`**: chosen so the PoC cannot collide with the live Profile app
+- **App short name `profileservice`** and **plan group `g9`**: chosen so the PoC cannot collide with the live Profile app
   (`d141d01-signin-pfl` on `prestier-g5`). Switch to `pfl` when baking this into Profile.
 - **Key Vault, identity and private endpoint names**: the naming standard does not cover them. I followed the
   diagram's `d141p01-signin-kv` shape: `<prefix>-signin-<app>-kv`, `-uami`, `-kv-pe`.
