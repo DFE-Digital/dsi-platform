@@ -1,5 +1,5 @@
 module "naming" {
-  source = "../../modules/naming"
+  source = "../modules/naming"
 
   environment_type  = var.environment_type
   environment_index = var.environment_index
@@ -12,7 +12,7 @@ module "naming" {
 # ---- Resource group ---------------------------------------------------------------
 
 module "resource_group" {
-  source = "../../modules/resource_group"
+  source = "../modules/resource_group"
 
   name     = module.naming.resource_group
   location = var.location
@@ -22,7 +22,7 @@ module "resource_group" {
 # ---- Identity ---------------------------------------------------------------------
 
 module "identity" {
-  source = "../../modules/user_assigned_identity"
+  source = "../modules/user_assigned_identity"
   count  = local.use_user_assigned ? 1 : 0
 
   name                = module.naming.user_assigned_identity
@@ -34,7 +34,7 @@ module "identity" {
 # ---- Key Vault (RBAC only, no access policies) --------------------------------------
 
 module "key_vault" {
-  source = "../../modules/key_vault"
+  source = "../modules/key_vault"
 
   name                       = module.naming.key_vault
   resource_group_name        = module.resource_group.name
@@ -48,7 +48,7 @@ module "key_vault" {
 }
 
 module "key_vault_private_endpoint" {
-  source = "../../modules/private_endpoint"
+  source = "../modules/private_endpoint"
   count  = local.private ? 1 : 0
 
   name                = module.naming.key_vault_private_endpoint
@@ -66,7 +66,7 @@ module "key_vault_private_endpoint" {
 # The deploying SPN needs to write the test secret. Remove this (and write secrets another
 # way) if the vault must hold no human/SPN data-plane access at all.
 module "kv_role_deployer" {
-  source = "../../modules/role_assignment"
+  source = "../modules/role_assignment"
 
   scope                = module.key_vault.id
   role_definition_name = "Key Vault Secrets Officer"
@@ -77,7 +77,7 @@ module "kv_role_deployer" {
 # Web app identity -> Key Vault Secrets User (read secret values only).
 # User-assigned: granted BEFORE the web app exists, so the reference resolves on first start.
 module "kv_role_app_uami" {
-  source = "../../modules/role_assignment"
+  source = "../modules/role_assignment"
   count  = local.use_user_assigned ? 1 : 0
 
   scope                = module.key_vault.id
@@ -97,7 +97,7 @@ resource "time_sleep" "rbac_propagation" {
 }
 
 module "kv_test_secret" {
-  source = "../../modules/key_vault_secret"
+  source = "../modules/key_vault_secret"
 
   name         = var.test_secret_name
   key_vault_id = module.key_vault.id
@@ -110,7 +110,7 @@ module "kv_test_secret" {
 # ---- App Service -------------------------------------------------------------------
 
 module "app_service_plan" {
-  source = "../../modules/app_service_plan"
+  source = "../modules/app_service_plan"
 
   name                = module.naming.app_service_plan
   resource_group_name = module.resource_group.name
@@ -120,7 +120,7 @@ module "app_service_plan" {
 }
 
 module "web_app" {
-  source = "../../modules/linux_web_app"
+  source = "../modules/linux_web_app"
 
   name                      = module.naming.app_service
   resource_group_name       = module.resource_group.name
@@ -143,7 +143,7 @@ module "web_app" {
 # System-assigned: the identity only exists once the app does, so the role comes after.
 # The first resolution attempt may fail; restart the app after apply (see README).
 module "kv_role_app_system" {
-  source = "../../modules/role_assignment"
+  source = "../modules/role_assignment"
   count  = local.use_user_assigned ? 0 : 1
 
   scope                = module.key_vault.id
