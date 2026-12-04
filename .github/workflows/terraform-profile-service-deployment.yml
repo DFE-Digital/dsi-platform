@@ -137,7 +137,7 @@ jobs:
 
     runs-on: ubuntu-latest
 
-    environment: dev-approval
+    environment: dev-deploy
 
     steps:
       - run: echo "Approved"
