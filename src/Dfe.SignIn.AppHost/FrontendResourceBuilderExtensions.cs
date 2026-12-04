@@ -60,12 +60,13 @@ public static class FrontendResourceBuilderExtensions
             foreach (var name in environmentVariableNames) {
                 builder = builder.WithEnvironment(name, baseAddress);
             }
+
+            return builder;
         }
-        else {
-            var endpoint = frontendAssets.GetEndpoint("http");
-            foreach (var name in environmentVariableNames) {
-                builder = builder.WithEnvironment(name, endpoint);
-            }
+
+        var endpoint = frontendAssets.GetEndpoint("http");
+        foreach (var name in environmentVariableNames) {
+            builder = builder.WithEnvironment(name, endpoint);
         }
 
         return builder.WaitFor(frontendAssets);

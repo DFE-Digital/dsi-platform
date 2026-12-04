@@ -44,10 +44,18 @@ public sealed class FrontendResourceBuilderExtensionsTests
         Assert.AreEqual("12.0.10", environment["Assets__FrontendVersion"]);
         Assert.IsFalse(environment.ContainsKey("CDN_BASE_ADDRESS"));
         Assert.IsFalse(environment.ContainsKey("CDN_HOST_NAME"));
-        var dependency = project.Resource.Annotations.OfType<WaitAnnotation>()
-            .Single(annotation => ReferenceEquals(annotation.Resource, frontend.Resource));
-        Assert.AreSame(frontend.Resource, dependency.Resource);
-        Assert.AreEqual(WaitType.WaitUntilHealthy, dependency.WaitType);
+        var dependencies = project.Resource.Annotations.OfType<WaitAnnotation>()
+            .Where(annotation => ReferenceEquals(annotation.Resource, frontend.Resource))
+            .ToArray();
+        if (useHostedAssets == "true") {
+            Assert.AreEqual(0, dependencies.Length);
+        }
+        else {
+            Assert.AreEqual(1, dependencies.Length);
+            var dependency = dependencies[0];
+            Assert.AreSame(frontend.Resource, dependency.Resource);
+            Assert.AreEqual(WaitType.WaitUntilHealthy, dependency.WaitType);
+        }
     }
 
     [TestMethod]

@@ -1,6 +1,9 @@
 {
   "appHost": {
-    "language": "csharp",
-    "path": "src/Dfe.SignIn.AppHost/Dfe.SignIn.AppHost.csproj"
+    "path": "src/Dfe.SignIn.AppHost/Dfe.SignIn.AppHost.csproj",
+    "language": "csharp"
+  },
+  "sdk": {
+    "version": "17.0.1"
   }
 }

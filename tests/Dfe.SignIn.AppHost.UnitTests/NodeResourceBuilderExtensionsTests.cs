@@ -60,10 +60,18 @@ public sealed class NodeResourceBuilderExtensionsTests
             }
 
             Assert.AreEqual("preserved", environment["UNCHANGED_SETTING"]);
-            var dependency = node.Resource.Annotations.OfType<WaitAnnotation>()
-                .Single(annotation => ReferenceEquals(annotation.Resource, frontend.Resource));
-            Assert.AreSame(frontend.Resource, dependency.Resource);
-            Assert.AreEqual(WaitType.WaitUntilHealthy, dependency.WaitType);
+            var dependencies = node.Resource.Annotations.OfType<WaitAnnotation>()
+                .Where(annotation => ReferenceEquals(annotation.Resource, frontend.Resource))
+                .ToArray();
+            if (useHostedAssets == "true") {
+                Assert.AreEqual(0, dependencies.Length);
+            }
+            else {
+                Assert.AreEqual(1, dependencies.Length);
+                var dependency = dependencies[0];
+                Assert.AreSame(frontend.Resource, dependency.Resource);
+                Assert.AreEqual(WaitType.WaitUntilHealthy, dependency.WaitType);
+            }
         }
         finally {
             File.Delete(envFilePath);
