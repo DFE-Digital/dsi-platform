@@ -54,16 +54,16 @@ locals {
 
   # App settings every app gets, plus its own. AZURE_CLIENT_ID makes DefaultAzureCredential pick the
   # app's user-assigned identity.
-  app_settings = {
-    for k, app in var.apps : k => merge(
-      { AZURE_CLIENT_ID = module.identity[k].client_id },
-      app.app_configuration_access ? { (var.app_configuration_endpoint_setting) = module.app_configuration.endpoint } : {},
-      length(app.service_bus_roles) > 0 && local.service_bus_fqdn != null ? { (var.service_bus_namespace_setting) = local.service_bus_fqdn } : {},
-      { for setting, secret in app.key_vault_references :
-      setting => "@Microsoft.KeyVault(VaultName=${module.naming.key_vault};SecretName=${secret})" },
-      app.app_settings,
-    )
-  }
+  # app_settings = {
+  #   for k, app in var.apps : k => merge(
+  #     { AZURE_CLIENT_ID = module.identity[k].client_id },
+  #     app.app_configuration_access ? { (var.app_configuration_endpoint_setting) = module.app_configuration.endpoint } : {},
+  #     length(app.service_bus_roles) > 0 && local.service_bus_fqdn != null ? { (var.service_bus_namespace_setting) = local.service_bus_fqdn } : {},
+  #     { for setting, secret in app.key_vault_references :
+  #     setting => "@Microsoft.KeyVault(VaultName=${module.naming.key_vault};SecretName=${secret})" },
+  #     app.app_settings,
+  #   )
+  # }
 }
 
 # Every role the apps need, in one list. Created by the modules below when var.enable_role_assignments is
@@ -224,10 +224,7 @@ resource "time_sleep" "rbac_propagation" {
 
   depends_on = [
     module.kv_secrets_user,
-    module.app_configuration_reader,
-    module.service_bus_role,
     module.key_vault_private_endpoint,
-    module.app_configuration_private_endpoint,
   ]
 }
 
@@ -256,7 +253,7 @@ module "web_app" {
   virtual_network_subnet_id = local.private ? data.azurerm_subnet.app_integration[0].id : null
   dotnet_version            = var.dotnet_version
   health_check_path         = each.value.health_check_path
-  app_settings              = local.app_settings[each.key]
+  app_settings              = null
   tags                      = local.tags
 
   # The private endpoints are listed too, so the apps still wait for them when the switch is off
