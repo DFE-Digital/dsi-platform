@@ -154,31 +154,31 @@ module "key_vault_private_endpoint" {
 
 # ---- App Configuration --------------------------------------------------------------
 
-module "app_configuration" {
-  source = "../modules/app_configuration"
+# module "app_configuration" {
+#   source = "../modules/app_configuration"
 
-  name                          = module.naming.app_configuration
-  resource_group_name           = module.resource_group.name
-  location                      = var.location
-  public_network_access_enabled = false
-  purge_protection_enabled      = var.app_configuration_purge_protection_enabled
-  soft_delete_retention_days    = var.app_configuration_soft_delete_retention_days
-  tags                          = local.tags
-}
+#   name                          = module.naming.app_configuration
+#   resource_group_name           = module.resource_group.name
+#   location                      = var.location
+#   public_network_access_enabled = false
+#   purge_protection_enabled      = var.app_configuration_purge_protection_enabled
+#   soft_delete_retention_days    = var.app_configuration_soft_delete_retention_days
+#   tags                          = local.tags
+# }
 
-module "app_configuration_private_endpoint" {
-  source = "../modules/private_endpoint"
-  count  = local.private ? 1 : 0
+# module "app_configuration_private_endpoint" {
+#   source = "../modules/private_endpoint"
+#   count  = local.private ? 1 : 0
 
-  name                = module.naming.app_configuration_private_endpoint
-  resource_group_name = module.resource_group.name
-  location            = var.location
-  subnet_id           = data.azurerm_subnet.private_endpoint[0].id
-  target_resource_id  = module.app_configuration.id
-  subresource_name    = "configurationStores"
-  private_dns_zone_id = data.azurerm_private_dns_zone.app_configuration[0].id
-  tags                = local.tags
-}
+#   name                = module.naming.app_configuration_private_endpoint
+#   resource_group_name = module.resource_group.name
+#   location            = var.location
+#   subnet_id           = data.azurerm_subnet.private_endpoint[0].id
+#   target_resource_id  = module.app_configuration.id
+#   subresource_name    = "configurationStores"
+#   private_dns_zone_id = data.azurerm_private_dns_zone.app_configuration[0].id
+#   tags                = local.tags
+# }
 
 # ---- RBAC for the apps' identities (all read or send/receive only) --------------------
 # Gated by var.enable_role_assignments. Off = the SPN cannot write role assignments yet: nothing below
@@ -196,25 +196,25 @@ module "kv_secrets_user" {
   description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
 }
 
-module "app_configuration_reader" {
-  source   = "../modules/role_assignment"
-  for_each = { for k, a in var.apps : k => a if a.app_configuration_access && var.enable_role_assignments }
+# module "app_configuration_reader" {
+#   source   = "../modules/role_assignment"
+#   for_each = { for k, a in var.apps : k => a if a.app_configuration_access && var.enable_role_assignments }
 
-  scope                = module.app_configuration.id
-  role_definition_name = "App Configuration Data Reader"
-  principal_id         = module.identity[each.key].principal_id
-  description          = "${module.app_naming[each.key].app_service} reads App Configuration"
-}
+#   scope                = module.app_configuration.id
+#   role_definition_name = "App Configuration Data Reader"
+#   principal_id         = module.identity[each.key].principal_id
+#   description          = "${module.app_naming[each.key].app_service} reads App Configuration"
+# }
 
-module "service_bus_role" {
-  source   = "../modules/role_assignment"
-  for_each = var.enable_role_assignments ? local.service_bus_assignments : {}
+# module "service_bus_role" {
+#   source   = "../modules/role_assignment"
+#   for_each = var.enable_role_assignments ? local.service_bus_assignments : {}
 
-  scope                = each.value.scope
-  role_definition_name = each.value.role
-  principal_id         = module.identity[each.value.app].principal_id
-  description          = "${module.app_naming[each.value.app].app_service}: ${each.value.role}"
-}
+#   scope                = each.value.scope
+#   role_definition_name = each.value.role
+#   principal_id         = module.identity[each.value.app].principal_id
+#   description          = "${module.app_naming[each.value.app].app_service}: ${each.value.role}"
+# }
 
 # Data-plane RBAC takes a minute or two to apply; wait so the apps can read on first start.
 # Skipped with the switch off: there is nothing to wait for.
