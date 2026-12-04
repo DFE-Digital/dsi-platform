@@ -75,6 +75,11 @@ jobs:
           ls -la
           test -f terraform.tfstate && echo "Existing state found" || true
 
+      - name: Check State In Repo
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          find . -name "*.tfstate*" -type f
+
       - name: Terraform Init
         working-directory: ${{ env.WORKING_DIR }}
         run: terraform init -input=false
