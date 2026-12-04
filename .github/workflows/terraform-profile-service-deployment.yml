@@ -108,6 +108,10 @@ jobs:
             exit 1
           fi
 
+          echo "has_changes=$([ "$rc" = "2" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+          exit 0
+
           echo "has_changes=$([ "$rc" = "2" ] && echo true || echo false)" >> $GITHUB_OUTPUT
 
           terraform show -no-color tfplan > plan.txt

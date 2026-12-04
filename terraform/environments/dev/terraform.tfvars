@@ -23,20 +23,14 @@ apps = {
     short_name               = "prf" # existing s141d03-signin-prf
     key_vault_access         = false # manager: only the internal API needs Key Vault
     app_configuration_access = true
-    service_bus_roles = [
-      { role = "Azure Service Bus Data Sender" },   # TODO: confirm send/receive and scope (queues/<name>)
-      { role = "Azure Service Bus Data Receiver" }, # TODO
-    ]
+    service_bus_roles        = []
   }
 
   internal_api = {
     short_name               = "prfapi" # GUESS: s141d03-signin-prfapi
     key_vault_access         = true
     app_configuration_access = true
-    service_bus_roles = [
-      { role = "Azure Service Bus Data Sender" },   # TODO
-      { role = "Azure Service Bus Data Receiver" }, # TODO
-    ]
+    service_bus_roles        = []
     # App setting => secret name. Secrets are created in the vault by hand, not by Terraform.
     key_vault_references = {
       # "ConnectionStrings__Example" = "example-secret"
