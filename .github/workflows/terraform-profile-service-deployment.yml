@@ -1,32 +1,26 @@
-# Profile Service infrastructure (terraform/deployment), dev. One simple, self-contained workflow.
-#
-#   plan (OIDC, init, plan) -> approval (dev-approval) -> apply
-#
-# Goes in the repo at: .github/workflows/terraform-profile-service-deployment.yml
-# Every push runs the plan. Apply only runs on the branches in APPLY_BRANCHES (the `approve` job) and waits
-# for approval on the dev-approval environment (add required reviewers there).
-# State: local file committed back to the branch after apply (temporary, until a state storage account exists).
 name: Profile Service Deployment
 
 on:
   push:
-    branches: ["**"]
+    branches:
+      - "**"
     paths:
       - "terraform/**"
       - ".github/workflows/terraform-profile-service-deployment.yml"
+
   workflow_dispatch:
     inputs:
       enable-role-assignments:
-        description: >-
-          Create the apps' role assignments? "tfvars" = use terraform/environments/dev/terraform.tfvars.
-          "false" = skip them (SPN cannot write role assignments yet).
+        description: "Create role assignments?"
         type: choice
-        options: ["tfvars", "true", "false"]
-        default: "tfvars"
+        options:
+          - tfvars
+          - true
+          - false
+        default: tfvars
 
 permissions: {}
 
-# One run per branch at a time, never cancelled part-way (it may be applying).
 concurrency:
   group: terraform-profile-service-${{ github.ref_name }}
   cancel-in-progress: false
@@ -42,174 +36,173 @@ jobs:
   plan:
     name: Plan (dev)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: dev-deploy # OIDC subject repo:DFE-Digital/dsi-platform:environment:dev-deploy
+
+    environment: dev-deploy
+
     permissions:
       contents: read
       id-token: write
+
     env:
       ARM_USE_OIDC: "true"
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-    defaults:
-      run:
-        working-directory: ${{ env.WORKING_DIR }}
+
     outputs:
       has-changes: ${{ steps.plan.outputs.has_changes }}
       plan-sha256: ${{ steps.plan.outputs.sha256 }}
+
     steps:
-      - name: Check dev-deploy variables are set
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Environment Variables
         run: |
           for v in ARM_CLIENT_ID ARM_TENANT_ID ARM_SUBSCRIPTION_ID; do
-            [[ -n "${!v}" ]] || { echo "::error::AZURE_${v#ARM_} is not set on the dev-deploy environment"; exit 1; }
+            [[ -n "${!v}" ]] || exit 1
           done
 
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Install Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: terraform init (local state from the branch)
+      - name: Restore State From Branch
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          ls -la
+          test -f terraform.tfstate && echo "Existing state found" || true
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
         run: terraform init -input=false
 
-      # Switch: manual run input wins, then ENABLE_ROLE_ASSIGNMENTS on dev-deploy, then the tfvars value.
-      - name: terraform plan
+      - name: Terraform Validate
+        working-directory: ${{ env.WORKING_DIR }}
+        run: terraform validate
+
+      - name: Terraform Plan
         id: plan
-        env:
-          SWITCH_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.enable-role-assignments != 'tfvars' && inputs.enable-role-assignments || '' }}
-          SWITCH_VAR: ${{ vars.ENABLE_ROLE_ASSIGNMENTS }}
+        working-directory: ${{ env.WORKING_DIR }}
         run: |
-          set -uo pipefail
-          args=(-no-color -lock-timeout=5m -var-file="${VAR_FILE}" -out=tfplan -detailed-exitcode)
-          switch="${SWITCH_INPUT:-${SWITCH_VAR}}"
-          case "${switch}" in
-            true|false) args+=(-var "enable_role_assignments=${switch}")
-                        echo "enable_role_assignments = ${switch} (pipeline override)" >> "$GITHUB_STEP_SUMMARY" ;;
-            "")         echo "enable_role_assignments: tfvars value" >> "$GITHUB_STEP_SUMMARY" ;;
-            *)          echo "::error::enable-role-assignments must be true or false (got '${switch}')"; exit 1 ;;
-          esac
-          # -detailed-exitcode: 0 = no changes, 1 = error, 2 = changes
-          terraform plan "${args[@]}" | tee plan-raw.txt
-          rc=${PIPESTATUS[0]}
-          [[ $rc -eq 1 ]] && { echo "::error::terraform plan failed"; exit 1; }
-          echo "has_changes=$([[ $rc -eq 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          terraform plan \
+            -var-file="${VAR_FILE}" \
+            -out=tfplan \
+            -no-color \
+            -detailed-exitcode
+
+          rc=$?
+
+          if [ "$rc" = "1" ]; then
+            exit 1
+          fi
+
+          echo "has_changes=$([ "$rc" = "2" ] && echo true || echo false)" >> $GITHUB_OUTPUT
+
           terraform show -no-color tfplan > plan.txt
-          terraform show -json tfplan > plan.json
-          echo "sha256=$(sha256sum tfplan | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum tfplan | cut -d' ' -f1)" >> $GITHUB_OUTPUT
 
-      - name: Plan to run summary
-        run: |
-          { echo "## Terraform plan: profile-service / dev"; echo '```hcl'; head -c 60000 plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload plan
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload Plan
+        uses: actions/upload-artifact@v4
         with:
-          name: tfplan-profile-service-dev
+          name: tfplan-profile-service
           path: |
-            ${{ env.WORKING_DIR }}/tfplan
-            ${{ env.WORKING_DIR }}/plan.txt
-          retention-days: 7
-          if-no-files-found: error
-          overwrite: true
+            terraform/deployment/tfplan
+            terraform/deployment/plan.txt
 
-  # ---------------------------------------------------------------------------------------------
   approve:
-    name: Approve apply (dev)
     needs: plan
-    # APPLY_BRANCHES: only these refs can apply. Other branches stop after the plan.
-    if: >-
-      needs.plan.outputs.has-changes == 'true' &&
-      contains(fromJSON('["refs/heads/main", "refs/heads/9233-profile-service-poc", "refs/heads/feature/DSI-9233-profile-service-poc"]'), github.ref)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: dev-approval # required reviewers pause the run here; holds no Azure credentials
-    permissions: {}
-    steps:
-      - name: Approved
-        run: echo "Apply approved by ${GITHUB_ACTOR}. Plan is in the Plan job summary." >> "$GITHUB_STEP_SUMMARY"
 
-  # ---------------------------------------------------------------------------------------------
-  apply:
-    name: Apply (dev)
-    needs: [plan, approve]
+    if: >
+      needs.plan.outputs.has-changes == 'true' &&
+      contains(
+        fromJSON('[
+          "refs/heads/main",
+          "refs/heads/feature/DSI-9233-profile-service-poc"
+        ]'),
+        github.ref
+      )
+
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+
+    environment: dev-approval
+
+    steps:
+      - run: echo "Approved"
+
+  apply:
+    needs:
+      - plan
+      - approve
+
+    runs-on: ubuntu-latest
+
     environment: dev-deploy
+
     permissions:
-      contents: write # pushes the state commit back to the branch (temporary, local state)
+      contents: write
       id-token: write
+
     env:
       ARM_USE_OIDC: "true"
       ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-    defaults:
-      run:
-        working-directory: ${{ env.WORKING_DIR }}
+
     steps:
-      - name: Checkout (same commit as the plan)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Install Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: terraform init
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
         run: terraform init -input=false
 
-      - name: Download plan
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download Plan
+        uses: actions/download-artifact@v4
         with:
-          name: tfplan-profile-service-dev
+          name: tfplan-profile-service
           path: ${{ env.WORKING_DIR }}
 
-      - name: Verify plan checksum
+      - name: Verify Plan
+        working-directory: ${{ env.WORKING_DIR }}
         env:
           EXPECTED: ${{ needs.plan.outputs.plan-sha256 }}
         run: |
           actual=$(sha256sum tfplan | cut -d' ' -f1)
-          [[ "${actual}" == "${EXPECTED}" ]] || { echo "::error::Plan checksum mismatch. Refusing to apply."; exit 1; }
+          test "$EXPECTED" = "$actual"
 
-      - name: terraform apply (saved plan)
+      - name: Terraform Apply
         id: apply
-        run: terraform apply -no-color -input=false -lock-timeout=5m tfplan
+        working-directory: ${{ env.WORKING_DIR }}
+        run: terraform apply -auto-approve tfplan
 
-      - name: Outputs
+      - name: Commit State
+        if: always()
+        working-directory: ${{ env.WORKING_DIR }}
         run: |
-          { echo "### :rocket: Applied"; echo '```'; terraform output -no-color; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      # Runs even if apply failed part-way, so resources that WERE created stay in state.
-      - name: Commit state to the branch
-        if: always() && steps.apply.outcome != 'skipped'
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          files=(); for f in terraform.tfstate terraform.tfstate.backup; do [[ -f "$f" ]] && files+=("$f"); done
-          (( ${#files[@]} )) || { echo "No state files"; exit 0; }
-          git add -f -- "${files[@]}"
-          git diff --cached --quiet && { echo "State unchanged"; exit 0; }
-          git commit -m "Update terraform state [skip ci]"
-          git push origin "HEAD:${BRANCH}"
 
-      - name: Back up state
-        if: always() && steps.apply.outcome != 'skipped'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          git add terraform.tfstate terraform.tfstate.backup || true
+
+          git diff --cached --quiet && exit 0
+
+          git commit -m "Update terraform state [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
+      - name: Upload State
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: terraform-state-dev-${{ github.run_number }}
+          name: terraform-state-${{ github.run_number }}
           path: |
-            ${{ env.WORKING_DIR }}/terraform.tfstate
-            ${{ env.WORKING_DIR }}/terraform.tfstate.backup
-          retention-days: 7
-          if-no-files-found: ignore
+            terraform/deployment/terraform.tfstate
+            terraform/deployment/terraform.tfstate.backup
