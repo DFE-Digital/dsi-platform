@@ -48,7 +48,7 @@ service_bus = null
 
 # Dev's own VNet (looked up, not managed). Set enabled = true once the names are confirmed.
 network = {
-  enabled                      = false
+  enabled                      = true
   vnet_resource_group_name     = "TODO-dev-network-rg"
   vnet_name                    = "s141d03-signin-shd-vnet" # naming standard; confirm
   private_endpoint_subnet      = "TODO-dev-pe-subnet"
