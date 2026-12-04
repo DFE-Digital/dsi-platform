@@ -10,9 +10,9 @@ output "key_vault_uri" {
   value = module.key_vault.vault_uri
 }
 
-output "app_configuration_endpoint" {
-  value = module.app_configuration.endpoint
-}
+# output "app_configuration_endpoint" {
+#   value = module.app_configuration.endpoint
+# }
 
 output "web_apps" {
   description = "Per app: name, URL and the identity's client id (what the app authenticates as)."
@@ -30,10 +30,10 @@ output "role_assignments_enabled" {
   value       = var.enable_role_assignments
 }
 
-output "service_bus_role_assignments" {
-  description = "Which app got which Service Bus role, and on what scope. Empty when role assignments are switched off."
-  value       = { for k, v in local.service_bus_assignments : k => v.scope if var.enable_role_assignments }
-}
+# output "service_bus_role_assignments" {
+#   description = "Which app got which Service Bus role, and on what scope. Empty when role assignments are switched off."
+#   value       = { for k, v in local.service_bus_assignments : k => v.scope if var.enable_role_assignments }
+# }
 
 output "pending_role_assignments" {
   description = "Roles NOT granted because enable_role_assignments is false: app, role, scope and the identity's principal id. Empty when the switch is on."
