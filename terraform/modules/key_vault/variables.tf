@@ -24,13 +24,15 @@ variable "soft_delete_retention_days" {
     error_message = "soft_delete_retention_days must be between 7 and 90."
   }
 }
+
 variable "public_network_access_enabled" {
   description = "Keep false to satisfy the Key Vault guardrail policy. When true, the firewall still denies by default and only allowed_ip_ranges get through."
   type        = bool
   default     = false
 }
+
 variable "allowed_ip_ranges" {
-  description = "Public IPs/CIDRs allowed through the firewall in private mode, e.g. the deployment agent."
+  description = "Public IPs/CIDRs allowed through the firewall. Ignored while public network access is disabled."
   type        = list(string)
   default     = []
 }

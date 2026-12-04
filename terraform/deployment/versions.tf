@@ -1,5 +1,4 @@
 terraform {
-  # 1.11+ for write-only attributes (the test secret value never lands in state).
   required_version = ">= 1.11.0"
 
   required_providers {
@@ -11,10 +10,9 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.14"
     }
-    # Key Vault secrets are written through the ARM control plane (works with public access off).
-    azapi = {
-      source  = "Azure/azapi"
-      version = "~> 2.14"
-    }
   }
+
+  # State: local for now (the pipeline commits it to the branch). When the state storage account exists,
+  # uncomment and init with -backend-config=../environments/<env>/backend.hcl -migrate-state.
+  # backend "azurerm" {}
 }

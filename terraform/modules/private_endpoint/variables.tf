@@ -19,7 +19,7 @@ variable "target_resource_id" {
 }
 
 variable "subresource_name" {
-  description = "vault for Key Vault."
+  description = "Target sub-resource: vault (Key Vault), configurationStores (App Configuration)."
   type        = string
 }
 

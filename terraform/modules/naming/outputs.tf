@@ -4,7 +4,8 @@ output "org_prefix" {
 }
 
 output "resource_group" {
-  value = "${local.org_prefix}-${var.app_short_name}"
+  description = "<prefix>-<app>, plus resource_group_suffix (e.g. -rg) where existing groups use one."
+  value       = "${local.org_prefix}-${var.app_short_name}${var.resource_group_suffix}"
 }
 
 output "app_service_plan" {
@@ -37,4 +38,14 @@ output "user_assigned_identity" {
 output "key_vault_private_endpoint" {
   description = "GUESS: not in the naming standard."
   value       = "${local.app_base}-kv-pe"
+}
+
+output "app_configuration" {
+  description = "GUESS: not in the naming standard. 5-50 characters, globally unique."
+  value       = "${local.app_base}-appcs"
+}
+
+output "app_configuration_private_endpoint" {
+  description = "GUESS: not in the naming standard."
+  value       = "${local.app_base}-appcs-pe"
 }

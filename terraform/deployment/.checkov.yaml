@@ -1,0 +1,27 @@
+# Checkov configuration, used by the pipeline (.github/templates/terraform-quality) and locally:
+#   pip install checkov==3.4.14 && checkov --config-file .checkov.yaml
+# Every skip has a reason. Revisit before this goes beyond a dev proof of concept.
+directory:
+  - .
+framework:
+  - terraform
+download-external-modules: false
+compact: true
+quiet: true
+skip-check:
+  # --- Key Vault: purge protection, soft delete, RBAC, firewall Deny and public access off are enforced in
+  #     modules/key_vault (Azure Policy guardrails). The private endpoint is created only when
+  #     network.enabled is true (per-environment VNet values still to be confirmed).
+  - CKV2_AZURE_32  # Key Vault private endpoint
+  # --- App Configuration: encrypted at rest with Microsoft-managed keys. Customer-managed keys need a KV key
+  #     and identity per store; revisit if DfE policy requires CMK. No secrets are stored in it.
+  - CKV_AZURE_186  # App Configuration customer-managed key
+  # --- Web app: published through Azure Front Door (architecture diagram); auth is handled by the app (DfE Sign-in itself).
+  - CKV_AZURE_222  # web app public network access disabled
+  - CKV_AZURE_13   # App Service Authentication (Easy Auth)
+  - CKV_AZURE_17   # incoming client certificates
+  - CKV_AZURE_88   # Azure Files storage mount, not used
+  - CKV_AZURE_213  # health check path: set var health_check_path once an app is deployed (PoC deploys none)
+  # --- Plan resilience: dev PoC runs one instance. Production plans should be zone redundant with >= 3 workers.
+  - CKV_AZURE_225  # App Service Plan zone redundant
+  - CKV_AZURE_212  # App Service Plan minimum instances for failover

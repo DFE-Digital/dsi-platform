@@ -1,0 +1,14 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+.terraformrc
+terraform.rc
+plan.json
+plan.txt
+plan-raw.txt
+plan-summary.md
+comment.md
+checkov-results.md

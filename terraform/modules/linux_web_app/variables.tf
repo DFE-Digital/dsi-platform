@@ -52,3 +52,15 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "health_check_path" {
+  description = "Health probe path, e.g. /healthcheck. Null until an app is deployed (PoC has none)."
+  type        = string
+  default     = null
+}
+
+variable "log_retention_days" {
+  description = "Retention for App Service file-system HTTP logs."
+  type        = number
+  default     = 7
+}

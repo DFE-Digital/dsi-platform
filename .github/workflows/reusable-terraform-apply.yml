@@ -1,0 +1,146 @@
+# Reusable workflow: optional approval gate, then apply EXACTLY the saved plan.
+#
+#   approve (GitHub environment with required reviewers) -> apply (deployment SPN)
+#
+# Permissions: the apply job inherits the caller job's permissions. The caller must grant
+# id-token: write, and contents: write only while state is kept in git (state-storage: git).
+name: reusable-terraform-apply
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        type: string
+        required: true
+      environment:
+        type: string
+        required: true
+      deploy-environment:
+        description: GitHub environment the SPN federated credential trusts, e.g. dev-deploy.
+        type: string
+        required: true
+      approval-environment:
+        description: GitHub environment with required reviewers that gates the apply (e.g. dev-approval). Empty = no gate.
+        type: string
+        default: ""
+      working-directory:
+        type: string
+        required: true
+      terraform-version:
+        description: Override the Terraform version. Empty = the pinned default in .github/templates/terraform-setup.
+        type: string
+        default: ""
+      backend:
+        description: local or azurerm. Must match the plan.
+        type: string
+        default: azurerm
+      backend-config:
+        type: string
+        default: ""
+      state-storage:
+        description: >-
+          remote = state lives in the backend (recommended).
+          git    = TEMPORARY: commit terraform.tfstate back to the branch after apply (backend=local only).
+        type: string
+        default: remote
+      plan-artifact:
+        description: Artifact name from the plan workflow.
+        type: string
+        required: true
+      plan-sha256:
+        description: Plan checksum from the plan workflow.
+        type: string
+        required: true
+    outputs:
+      applied:
+        value: ${{ jobs.apply.outputs.applied }}
+      terraform-outputs:
+        description: Non-sensitive Terraform outputs as JSON.
+        value: ${{ jobs.apply.outputs.terraform-outputs }}
+
+jobs:
+  approve:
+    name: Approve apply (${{ inputs.environment }})
+    if: inputs.approval-environment != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Required reviewers on this environment pause the run here. It holds no Azure credentials.
+    environment: ${{ inputs.approval-environment }}
+    permissions: {}
+    steps:
+      - name: Approved
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WHAT: ${{ inputs.stack }} / ${{ inputs.environment }}
+        run: |
+          echo "Apply approved for ${WHAT} by ${GITHUB_ACTOR}." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Reviewed plan: ${RUN_URL}" >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply (${{ inputs.environment }})
+    needs: approve
+    # Runs after approval, or straight away when there is no approval environment.
+    if: ${{ !cancelled() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.deploy-environment }}
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    outputs:
+      applied: ${{ steps.done.outputs.applied }}
+      terraform-outputs: ${{ steps.apply.outputs.outputs-json }}
+    steps:
+      - name: Check state settings
+        env:
+          BACKEND: ${{ inputs.backend }}
+          STATE: ${{ inputs.state-storage }}
+        run: |
+          if [[ "${STATE}" == "git" && "${BACKEND}" != "local" ]]; then
+            echo "::error::state-storage=git needs backend=local"; exit 1
+          fi
+          if [[ "${STATE}" == "git" ]]; then
+            echo "::warning::Terraform state is committed to the repository. Move to the azurerm backend."
+          fi
+
+      - name: Checkout (same commit as the plan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Credentials are kept only when the state has to be pushed back to the branch.
+          persist-credentials: ${{ inputs.state-storage == 'git' }}
+
+      - name: Terraform setup (${{ inputs.backend }} state)
+        uses: ./.github/templates/terraform-setup
+        with:
+          terraform-version: ${{ inputs.terraform-version }}
+          working-directory: ${{ inputs.working-directory }}
+          backend: ${{ inputs.backend }}
+          backend-config: ${{ inputs.backend-config }}
+
+      - name: Apply saved plan
+        id: apply
+        uses: ./.github/templates/terraform-apply
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          artifact-name: ${{ inputs.plan-artifact }}
+          plan-sha256: ${{ inputs.plan-sha256 }}
+
+      - name: Mark applied
+        id: done
+        run: echo "applied=true" >> "$GITHUB_OUTPUT"
+
+      # Side-car state tasks: steps in this job, because they need the state files apply just wrote.
+      # Also runs when apply failed part-way, so resources that WERE created are not lost.
+      - name: State (show, commit, back up)
+        if: ${{ always() && steps.apply.outcome != 'skipped' }}
+        uses: ./.github/templates/terraform-state
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          show: "true"
+          commit: ${{ inputs.state-storage == 'git' }}
+          upload: ${{ inputs.state-storage == 'git' }}
+          artifact-name: terraform-state-${{ inputs.stack }}-${{ inputs.environment }}-${{ github.run_number }}

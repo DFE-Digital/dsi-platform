@@ -1,0 +1,70 @@
+# Reusable workflow: static checks for one Terraform root module. No Azure access, no secrets.
+#   fmt -check -> init (no backend) -> validate -> TFLint -> Checkov
+name: reusable-terraform-quality
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Root module directory from the repo root, e.g. terraform/deployment.
+        type: string
+        required: true
+      fmt-directory:
+        description: Directory to fmt-check recursively (e.g. terraform, to cover modules too). Defaults to working-directory.
+        type: string
+        default: ""
+      var-file:
+        description: tfvars file relative to working-directory, so TFLint sees real values.
+        type: string
+        default: ""
+      terraform-version:
+        description: Override the Terraform version. Empty = the pinned default in .github/templates/terraform-setup.
+        type: string
+        default: ""
+      tflint-version:
+        type: string
+        default: v0.66.0
+      tflint-soft-fail:
+        description: Report TFLint findings without failing.
+        type: boolean
+        default: false
+      checkov-version:
+        type: string
+        default: 3.4.14
+      checkov-soft-fail:
+        description: Report Checkov findings without failing.
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  quality:
+    name: fmt, validate, lint, scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Terraform setup (no backend)
+        uses: ./.github/templates/terraform-setup
+        with:
+          terraform-version: ${{ inputs.terraform-version }}
+          working-directory: ${{ inputs.working-directory }}
+          backend: none
+
+      - name: Quality checks
+        uses: ./.github/templates/terraform-quality
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          fmt-directory: ${{ inputs.fmt-directory }}
+          var-file: ${{ inputs.var-file }}
+          tflint-version: ${{ inputs.tflint-version }}
+          tflint-soft-fail: ${{ inputs.tflint-soft-fail }}
+          checkov-version: ${{ inputs.checkov-version }}
+          checkov-soft-fail: ${{ inputs.checkov-soft-fail }}

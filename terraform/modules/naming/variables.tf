@@ -2,6 +2,13 @@ variable "project_code" {
   description = "Project code from the Organisational Naming Standards. DSI is s141."
   type        = string
   default     = "s141"
+
+  validation {
+    # DfE project codes are "s" + 3 digits. Catches typos such as "d141" (the environment
+    # letter goes after the code: s141d03, not d141d03).
+    condition     = can(regex("^s[0-9]{3}$", var.project_code))
+    error_message = "project_code must be 's' followed by three digits, e.g. s141."
+  }
 }
 
 variable "environment_type" {
@@ -53,4 +60,10 @@ variable "application_tier" {
 variable "group_index" {
   description = "App Service Plan group index (the gN in s141p01-prestier-g5-asp)."
   type        = number
+}
+
+variable "resource_group_suffix" {
+  description = "Appended to the resource group name. The standard has none; existing dev groups use -rg (e.g. s141d03-prf-rg)."
+  type        = string
+  default     = ""
 }

@@ -1,48 +1,49 @@
-# ---- Naming (see modules/naming) --------------------------------------------
+# ---- Naming (modules/naming) -----------------------------------------------------
 
 variable "environment_type" {
-  description = "p, t or d."
+  description = "p, t or d (naming standard)."
   type        = string
 }
 
 variable "environment_index" {
-  description = "Environment instance, e.g. 1 for s141d01."
+  description = "Environment instance: 3 gives s141d03."
   type        = number
 }
 
 variable "location" {
-  description = "westeurope (primary, active) or northeurope (secondary, passive)."
+  description = "westeurope (primary) or northeurope (secondary, adds -neu)."
   type        = string
   default     = "westeurope"
 }
 
-variable "app_short_name" {
-  description = "Application short name used in resource names."
+variable "platform_short_name" {
+  description = "Short name for the shared resources (resource group, Key Vault, App Configuration, plan). Profile is prf."
   type        = string
+  default     = "prf"
+}
+
+variable "resource_group_suffix" {
+  description = "Appended to the resource group name; existing dev groups use -rg."
+  type        = string
+  default     = ""
 }
 
 variable "application_tier" {
-  description = "App Service Plan tier for this app."
+  description = "App Service Plan tier: samltier, prestier, midtier or backtier."
   type        = string
   default     = "prestier"
 }
 
 variable "group_index" {
-  description = "App Service Plan group index."
+  description = "App Service Plan group index (the gN in <prefix>-prestier-g5-asp)."
   type        = number
 }
 
-# ---- App Service ---------------------------------------------------------------
+# ---- App Service -------------------------------------------------------------------
 
 variable "app_service_plan_sku" {
   type    = string
   default = "P1v3"
-}
-
-variable "identity_type" {
-  description = "UserAssigned (default, role is granted before the app starts) or SystemAssigned."
-  type        = string
-  default     = "UserAssigned"
 }
 
 variable "dotnet_version" {
@@ -50,94 +51,144 @@ variable "dotnet_version" {
   default = "8.0"
 }
 
-# ---- Key Vault -----------------------------------------------------------------
+variable "apps" {
+  description = <<-EOT
+    The web apps. Each gets its own user-assigned identity and only the access listed here.
+      short_name               name part: <prefix>-signin-<short_name>
+      key_vault_access         Key Vault Secrets User on the vault (read secret values)
+      app_configuration_access App Configuration Data Reader on the store
+      service_bus_roles        roles on the existing Service Bus. entity = null scopes to the namespace,
+                               or "queues/<name>" / "topics/<name>" scopes to one entity
+      key_vault_references     app setting name => secret name, resolved as @Microsoft.KeyVault(...).
+                               The secrets themselves are created outside Terraform.
+      app_settings             extra plain app settings
+      health_check_path        e.g. /healthcheck, once the app has one
+  EOT
+  type = map(object({
+    short_name               = string
+    key_vault_access         = optional(bool, false)
+    app_configuration_access = optional(bool, true)
+    service_bus_roles = optional(list(object({
+      role   = string
+      entity = optional(string)
+    })), [])
+    key_vault_references = optional(map(string), {})
+    app_settings         = optional(map(string), {})
+    health_check_path    = optional(string)
+  }))
 
-variable "kv_public_network_access_enabled" {
-  description = "Keep false: the Key Vault guardrail policy denies vaults with public access. Access is then via private endpoint only."
-  type        = bool
-  default     = false
+  validation {
+    condition = alltrue(flatten([for a in values(var.apps) : [for r in a.service_bus_roles : contains(
+      ["Azure Service Bus Data Sender", "Azure Service Bus Data Receiver", "Azure Service Bus Data Owner"], r.role
+    )]]))
+    error_message = "service_bus_roles.role must be Azure Service Bus Data Sender, Data Receiver or Data Owner."
+  }
+
+  validation {
+    condition = alltrue(flatten([for a in values(var.apps) : [for r in a.service_bus_roles :
+    r.entity == null || can(regex("^(queues|topics)/[A-Za-z0-9._-]+$", r.entity))]]))
+    error_message = "service_bus_roles.entity must be null, queues/<name> or topics/<name>."
+  }
+
+  validation {
+    condition     = alltrue([for a in values(var.apps) : length(a.key_vault_references) == 0 || a.key_vault_access])
+    error_message = "An app with key_vault_references needs key_vault_access = true."
+  }
 }
 
-variable "test_secret_expiration_date" {
-  description = "RFC 3339 expiry for the test secret (Key Vault guardrail: secrets must expire)."
-  type        = string
-  default     = "2027-12-31T00:00:00Z"
-}
+# ---- Key Vault -----------------------------------------------------------------------
 
 variable "kv_soft_delete_retention_days" {
+  description = "7-90. Purge protection is always on (policy)."
+  type        = number
+  default     = 90
+}
+
+# ---- App Configuration ---------------------------------------------------------------
+
+variable "app_configuration_purge_protection_enabled" {
+  type    = bool
+  default = true
+}
+
+variable "app_configuration_soft_delete_retention_days" {
   type    = number
-  default = 90
+  default = 7
 }
 
-variable "test_secret_name" {
-  description = "Secret the web app reads through a Key Vault reference to prove the connection."
+variable "app_configuration_endpoint_setting" {
+  description = "App setting that carries the App Configuration endpoint to the apps."
   type        = string
-  default     = "kv-connection-test"
+  default     = "AppConfiguration__Endpoint"
 }
 
-variable "test_secret_value" {
-  description = "Not a real secret: a marker string you expect to see once the reference resolves."
+# ---- Existing Service Bus (looked up, not managed) ------------------------------------
+
+variable "service_bus" {
+  description = "Existing Service Bus namespace the apps get RBAC on. null = no Service Bus access."
+  type = object({
+    namespace_name      = string
+    resource_group_name = string
+  })
+  default = null
+}
+
+variable "service_bus_namespace_setting" {
+  description = "App setting that carries <namespace>.servicebus.windows.net to the apps."
   type        = string
-  default     = "Key Vault reference resolved via managed identity"
+  default     = "ServiceBus__FullyQualifiedNamespace"
 }
 
-variable "test_app_setting_name" {
-  description = "App setting (environment variable) that holds the Key Vault reference."
-  type        = string
-  default     = "KV_CONNECTION_TEST"
+# ---- Existing network (per environment; looked up, not managed) -----------------------
+
+variable "network" {
+  description = <<-EOT
+    Each environment's own existing VNet. When enabled: private endpoints for Key Vault and App Configuration
+    go in private_endpoint_subnet, and both apps get VNet integration (all outbound through the VNet) on
+    app_integration_subnet, which must be delegated to Microsoft.Web/serverFarms. The privatelink DNS zones
+    (privatelink.vaultcore.azure.net, privatelink.azconfig.io) are looked up in dns_zone_resource_group_name.
+  EOT
+  type = object({
+    enabled                      = bool
+    vnet_resource_group_name     = optional(string)
+    vnet_name                    = optional(string)
+    private_endpoint_subnet      = optional(string)
+    app_integration_subnet       = optional(string)
+    dns_zone_resource_group_name = optional(string)
+  })
+  default = { enabled = false }
+
+  validation {
+    condition = !var.network.enabled || alltrue([for v in [
+      var.network.vnet_resource_group_name, var.network.vnet_name, var.network.private_endpoint_subnet,
+      var.network.app_integration_subnet, var.network.dns_zone_resource_group_name
+    ] : v != null])
+    error_message = "With network.enabled, set vnet_resource_group_name, vnet_name, private_endpoint_subnet, app_integration_subnet and dns_zone_resource_group_name."
+  }
 }
 
-variable "deployer_ip_ranges" {
-  description = "Public IPs of the machine/runner running Terraform. Only used when private_networking.enabled, so the SPN can still write the test secret."
-  type        = list(string)
-  default     = []
+variable "enable_role_assignments" {
+  description = <<-EOT
+    true  = Terraform grants the apps' identities their roles (Key Vault Secrets User, App Configuration
+            Data Reader, Service Bus Data Sender/Receiver). The deployment SPN needs
+            Microsoft.Authorization/roleAssignments/write on those scopes (e.g. Role Based Access Control
+            Administrator, ideally with a condition limiting it to these roles).
+    false = skip every role assignment and the RBAC wait. The resource group, identities, Key Vault,
+            App Configuration, private endpoints, plan and web apps still deploy; the apps just cannot read
+            their dependencies until the roles in output.pending_role_assignments are granted.
+    Note: turning it off after the roles were created by Terraform plans their deletion.
+  EOT
+  type        = bool
+  default     = true
 }
 
 variable "rbac_propagation_wait" {
-  description = "Pause after role assignments so data-plane RBAC has propagated before the secret is written and the app starts."
+  description = "Pause after role assignments so data-plane RBAC is live before the apps start."
   type        = string
   default     = "90s"
 }
 
-# ---- Private networking (matches the architecture: KV behind private endpoints) ----
-
-variable "private_networking" {
-  description = <<-EOT
-    When enabled: Key Vault public access is denied (except deployer_ip_ranges), a private endpoint is
-    created in an existing subnet, and the web app gets VNet integration with all traffic routed via the VNet.
-    All network resources are EXISTING shared resources looked up by name; nothing in the shared vnet is created.
-  EOT
-  type = object({
-    enabled                  = bool
-    vnet_resource_group_name = optional(string)
-    vnet_name                = optional(string) # defaults to the naming standard <prefix>-signin-shd-vnet
-    private_endpoint_subnet  = optional(string)
-    app_integration_subnet   = optional(string) # defaults to <prefix>-<tier>-g<n>-sn
-    key_vault_dns_zone_id    = optional(string) # resource id of privatelink.vaultcore.azure.net
-  })
-  default = {
-    enabled = false
-  }
-
-  validation {
-    condition = !var.private_networking.enabled || (
-      var.private_networking.vnet_resource_group_name != null &&
-      var.private_networking.private_endpoint_subnet != null &&
-      var.private_networking.key_vault_dns_zone_id != null
-    )
-    error_message = "With private_networking.enabled, set vnet_resource_group_name, private_endpoint_subnet and key_vault_dns_zone_id."
-  }
-}
-
-# ---- Tags ------------------------------------------------------------------------
-
 variable "tags" {
-  description = "Extra tags merged over the defaults."
-  type        = map(string)
-  default     = {}
+  type    = map(string)
+  default = {}
 }
-
-variable "resource_group_name" {
-  type = string
-}
-

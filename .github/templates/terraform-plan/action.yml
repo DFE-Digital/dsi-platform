@@ -15,6 +15,12 @@ inputs:
   artifact-name:
     description: Artifact name for the saved plan (the apply job downloads this).
     required: true
+  extra-vars:
+    description: >-
+      Optional non-secret variable overrides, one name=value per line, passed as -var after the var-file
+      (e.g. enable_role_assignments=false). They are baked into the saved plan, so apply needs nothing extra.
+    required: false
+    default: ""
   retention-days:
     description: How long to keep the plan artifact. Plans can contain sensitive values; keep this short.
     required: false
@@ -41,10 +47,21 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         VAR_FILE: ${{ inputs.var-file }}
+        EXTRA_VARS: ${{ inputs.extra-vars }}
       run: |
         set -uo pipefail
+        args=(-no-color -lock-timeout=5m -var-file="${VAR_FILE}" -out=tfplan -detailed-exitcode)
+        # Overrides: strict name=value only (no spaces or quotes), so nothing else can reach the command line.
+        while IFS= read -r line; do
+          [[ -z "${line// }" ]] && continue
+          if [[ ! "${line}" =~ ^[a-z_][a-z0-9_]*=[A-Za-z0-9._:/-]*$ ]]; then
+            echo "::error::extra-vars line is not name=value: ${line}"; exit 1
+          fi
+          args+=(-var "${line}")
+          echo "Override: ${line}" | tee -a "$GITHUB_STEP_SUMMARY"
+        done <<< "${EXTRA_VARS}"
         # -detailed-exitcode: 0 = no changes, 1 = error, 2 = changes present
-        terraform plan -no-color -lock-timeout=5m -var-file="${VAR_FILE}" -out=tfplan -detailed-exitcode | tee plan-raw.txt
+        terraform plan "${args[@]}" | tee plan-raw.txt
         rc=${PIPESTATUS[0]}
         if [[ $rc -eq 1 ]]; then
           echo "::error::terraform plan failed"

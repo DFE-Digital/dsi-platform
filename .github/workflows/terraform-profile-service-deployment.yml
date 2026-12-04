@@ -1,132 +1,106 @@
+# Profile Service infrastructure (terraform/deployment), dev.
+#
+#   quality ──► plan (what-if) ──► approve (dev-approval) ──► apply
+#
+# Every push to any branch runs quality + plan. Apply only runs on the branches in APPLY_BRANCHES
+# (see the `apply` job) and waits for approval first. The logic lives in the reusable workflows
+# .github/workflows/reusable-terraform-*.yml and the step templates in .github/templates/.
 name: Profile Service Deployment
 
 on:
   workflow_dispatch:
+    inputs:
+      enable-role-assignments:
+        description: >-
+          Create the apps' role assignments (Key Vault, App Configuration, Service Bus)?
+          "tfvars" = use the environment's terraform.tfvars (or the ENABLE_ROLE_ASSIGNMENTS environment variable).
+          "false" = skip them, e.g. while the SPN cannot write role assignments.
+        type: choice
+        options: ["tfvars", "true", "false"]
+        default: "tfvars"
   push:
     branches:
       - "**"
     paths:
       - "terraform/**"
       - ".github/workflows/terraform-profile-service-deployment.yml"
+      - ".github/workflows/reusable-terraform-*.yml"
+      - ".github/templates/terraform-*/**"
 
-permissions:
-  contents: write
-  id-token: write
+# Nothing by default; each job below grants only what its reusable workflow needs.
+permissions: {}
 
+# One run per branch at a time, never cancelled part-way (it may be applying).
 concurrency:
-  group: terraform-${{ github.ref_name }}
+  group: terraform-profile-service-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  terraform:
-    name: Terraform
+  quality:
+    name: Quality
+    uses: ./.github/workflows/reusable-terraform-quality.yml
+    permissions:
+      contents: read
+    with:
+      working-directory: terraform/deployment
+      fmt-directory: terraform                       # covers terraform/modules as well
+      var-file: ../environments/dev/terraform.tfvars
+      # Report-only to start with; set both to false once the findings are fixed or skipped with a reason.
+      tflint-soft-fail: true
+      checkov-soft-fail: true
+
+  plan:
+    name: Plan
+    needs: quality
+    uses: ./.github/workflows/reusable-terraform-plan.yml
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    with:
+      stack: profile-service
+      environment: dev
+      deploy-environment: dev-deploy                 # matches the SPN federated credential
+      working-directory: terraform/deployment
+      var-file: ../environments/dev/terraform.tfvars
+      # Role assignment switch: manual runs can pick true/false; push runs use the tfvars value
+      # (or ENABLE_ROLE_ASSIGNMENTS on the dev-deploy environment, if set).
+      enable-role-assignments: ${{ github.event_name == 'workflow_dispatch' && inputs.enable-role-assignments != 'tfvars' && inputs.enable-role-assignments || '' }}
+      # State: currently a local file committed to the branch. When the state storage account exists,
+      # switch both workflows to:  backend: azurerm  +  backend-config: ../environments/dev/backend.hcl
+      backend: local
+
+  apply:
+    name: Apply
+    needs: plan
+    # APPLY_BRANCHES: only these refs apply. Other branches stop after the plan.
+    if: >-
+      needs.plan.outputs.has-changes == 'true' &&
+      contains(fromJSON('["refs/heads/main", "refs/heads/feature/DSI-9233-profile-service-poc"]'), github.ref)
+    uses: ./.github/workflows/reusable-terraform-apply.yml
+    permissions:
+      contents: write   # only for state-storage: git (pushes the state commit). Use read with a remote backend.
+      id-token: write
+    with:
+      stack: profile-service
+      environment: dev
+      deploy-environment: dev-deploy
+      approval-environment: dev-approval             # add required reviewers on this environment; "" = no gate
+      working-directory: terraform/deployment
+      backend: local
+      state-storage: git                             # TEMPORARY, see plan job
+      plan-artifact: ${{ needs.plan.outputs.plan-artifact }}
+      plan-sha256: ${{ needs.plan.outputs.plan-sha256 }}
+
+  outputs:
+    name: Outputs
+    needs: apply
+    if: needs.apply.outputs.applied == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    environment: dev-deploy
-
-    env:
-      TF_IN_AUTOMATION: true
-      TF_INPUT: false
-      ARM_USE_OIDC: true
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
-        with:
-          terraform_version: 1.12.2
-          terraform_wrapper: false
-
-      - name: Azure Login
-        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Terraform Version
-        run: terraform version
-
-      - name: Download Previous State
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: terraform-state
-          path: terraform/deployment
-
-      - name: Show State Files
-        working-directory: terraform/deployment
-        run: |
-          ls -la
-
-
-      - name: Terraform Init
-        working-directory: terraform/deployment
-        run: |
-          terraform init
-
-      - name: Terraform Format
-        working-directory: terraform/deployment
-        run: |
-          terraform fmt -recursive
-
-      - name: Terraform Validate
-        working-directory: terraform/deployment
-        run: |
-          terraform validate
-
-      - name: Terraform Plan
-        working-directory: terraform/deployment
-        run: |
-          terraform plan \
-            -var-file=../environments/dev/terraform.tfvars \
-            -out=tfplan
-
-
-      - name: Upload Terraform Plan
-        uses: actions/upload-artifact@v4
-        with:
-          name: terraform-plan-${{ github.run_number }}
-          path: terraform/deployment/tfplan
-
-      - name: Terraform Apply
-        if: github.ref == 'refs/heads/feature/DSI-9233-profile-service-poc'
-        working-directory: terraform/deployment
-        run: |
-          terraform apply -auto-approve tfplan
-
-      - name: Commit Terraform State
-        if: success()
-        working-directory: terraform/deployment
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          git add terraform.tfstate terraform.tfstate.backup || true
-
-          git diff --cached --quiet && exit 0
-
-          git commit -m "Update terraform state [skip ci]"
-
-          git push origin HEAD:${{ github.ref_name }}
-
-      - name: Upload State
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: terraform-state-${{ github.run_number }}
-          path: |
-            terraform/deployment/terraform.tfstate
-            terraform/deployment/terraform.tfstate.backup
-
-      - name: Terraform Outputs
-        if: github.ref == 'refs/heads/main'
-        working-directory: terraform/deployment
-        run: |
-          terraform output
+      - name: Show Terraform outputs
+        env:
+          OUTPUTS: ${{ needs.apply.outputs.terraform-outputs }}
+        run: jq . <<< "${OUTPUTS}"

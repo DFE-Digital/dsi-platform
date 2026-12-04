@@ -1,0 +1,137 @@
+# Reusable workflow: terraform plan for one root module and environment.
+# Logs in as the deployment SPN with OIDC, saves the plan as an artifact, and writes the
+# "what-if" (before vs after for every changed attribute) to the run summary and the PR.
+name: reusable-terraform-plan
+
+on:
+  workflow_call:
+    inputs:
+      stack:
+        description: Short stack name used in headings and artifact names, e.g. profile-service.
+        type: string
+        required: true
+      environment:
+        description: Logical environment, e.g. dev. Used in headings and artifact names.
+        type: string
+        required: true
+      deploy-environment:
+        description: GitHub environment the SPN federated credential trusts, e.g. dev-deploy.
+        type: string
+        required: true
+      working-directory:
+        type: string
+        required: true
+      var-file:
+        description: tfvars file relative to working-directory.
+        type: string
+        required: true
+      terraform-version:
+        description: Override the Terraform version. Empty = the pinned default in .github/templates/terraform-setup.
+        type: string
+        default: ""
+      backend:
+        description: local (state file in the repo) or azurerm (remote state).
+        type: string
+        default: azurerm
+      backend-config:
+        description: Backend .hcl relative to working-directory (backend=azurerm only).
+        type: string
+        default: ""
+      enable-role-assignments:
+        description: >-
+          "true" or "false" overrides enable_role_assignments for this run. Empty = use the
+          ENABLE_ROLE_ASSIGNMENTS variable on the deploy environment if set, else the tfvars value.
+        type: string
+        default: ""
+      plan-retention-days:
+        type: number
+        default: 7
+    outputs:
+      has-changes:
+        description: "'true' when the plan has changes."
+        value: ${{ jobs.plan.outputs.has-changes }}
+      plan-sha256:
+        description: Checksum of the saved plan; the apply workflow verifies it.
+        value: ${{ jobs.plan.outputs.plan-sha256 }}
+      plan-artifact:
+        description: Name of the artifact holding the saved plan.
+        value: ${{ jobs.plan.outputs.plan-artifact }}
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.deploy-environment }} # OIDC subject repo:<org>/<repo>:environment:<this>
+    permissions:
+      contents: read
+      id-token: write      # OIDC token for the SPN
+      pull-requests: write # plan comment on PRs
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      PLAN_ARTIFACT: tfplan-${{ inputs.stack }}-${{ inputs.environment }}
+    outputs:
+      has-changes: ${{ steps.plan.outputs.has-changes }}
+      plan-sha256: ${{ steps.plan.outputs.plan-sha256 }}
+      plan-artifact: ${{ env.PLAN_ARTIFACT }}
+    steps:
+      - name: Check environment variables are set
+        env:
+          ENV_NAME: ${{ inputs.deploy-environment }}
+        run: |
+          missing=()
+          [[ -n "${ARM_CLIENT_ID}" ]] || missing+=(AZURE_CLIENT_ID)
+          [[ -n "${ARM_TENANT_ID}" ]] || missing+=(AZURE_TENANT_ID)
+          [[ -n "${ARM_SUBSCRIPTION_ID}" ]] || missing+=(AZURE_SUBSCRIPTION_ID)
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing variables on GitHub environment '${ENV_NAME}': ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Resolve role assignment switch
+        id: switch
+        env:
+          FROM_INPUT: ${{ inputs.enable-role-assignments }}
+          FROM_ENV_VAR: ${{ vars.ENABLE_ROLE_ASSIGNMENTS }}
+        run: |
+          value="${FROM_INPUT:-${FROM_ENV_VAR}}"
+          case "${value}" in
+            true|false)
+              echo "extra-vars=enable_role_assignments=${value}" >> "$GITHUB_OUTPUT"
+              echo "enable_role_assignments = ${value} (pipeline override)" >> "$GITHUB_STEP_SUMMARY" ;;
+            "")
+              echo "enable_role_assignments: tfvars value" >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::error::enable-role-assignments must be true, false or empty (got '${value}')"; exit 1 ;;
+          esac
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Terraform setup (${{ inputs.backend }} state)
+        uses: ./.github/templates/terraform-setup
+        with:
+          terraform-version: ${{ inputs.terraform-version }}
+          working-directory: ${{ inputs.working-directory }}
+          backend: ${{ inputs.backend }}
+          backend-config: ${{ inputs.backend-config }}
+
+      - name: Plan and what-if
+        id: plan
+        uses: ./.github/templates/terraform-plan
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          var-file: ${{ inputs.var-file }}
+          title: ${{ inputs.stack }} / ${{ inputs.environment }}
+          artifact-name: ${{ env.PLAN_ARTIFACT }}
+          retention-days: ${{ inputs.plan-retention-days }}
+          extra-vars: ${{ steps.switch.outputs.extra-vars }}

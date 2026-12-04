@@ -32,6 +32,7 @@ resource "azurerm_linux_web_app" "this" {
     minimum_tls_version    = "1.2"
     http2_enabled          = true
     vnet_route_all_enabled = var.virtual_network_subnet_id != null
+    health_check_path      = var.health_check_path
 
     application_stack {
       dotnet_version = var.dotnet_version
@@ -39,6 +40,18 @@ resource "azurerm_linux_web_app" "this" {
   }
 
   app_settings = var.app_settings
+
+  logs {
+    detailed_error_messages = true
+    failed_request_tracing  = true
+
+    http_logs {
+      file_system {
+        retention_in_days = var.log_retention_days
+        retention_in_mb   = 35
+      }
+    }
+  }
 
   lifecycle {
     precondition {

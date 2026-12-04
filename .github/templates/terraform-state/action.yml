@@ -1,0 +1,77 @@
+# Template: side-car state tasks, run as steps in the SAME job as apply (they need its files).
+#   show   -> list resources in state and the outputs in the job summary
+#   commit -> TEMPORARY while state is kept in git: commit terraform.tfstate back to the branch
+#   upload -> keep a copy of the state files as a short-lived run artifact
+name: terraform-state
+description: Show, commit and back up Terraform state after an apply.
+
+inputs:
+  working-directory:
+    required: true
+  show:
+    description: "true = write `terraform state list` and outputs to the job summary."
+    required: false
+    default: "true"
+  commit:
+    description: "true = commit local state files to the current branch (needs contents: write and checkout credentials)."
+    required: false
+    default: "false"
+  upload:
+    description: "true = upload local state files as an artifact."
+    required: false
+    default: "false"
+  artifact-name:
+    required: false
+    default: terraform-state
+  retention-days:
+    required: false
+    default: "7"
+
+runs:
+  using: composite
+  steps:
+    - name: Show state
+      if: inputs.show == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -uo pipefail
+        {
+          echo "### Resources in state"
+          echo '```'
+          terraform state list 2>&1 || echo "(no state)"
+          echo '```'
+          echo "### Outputs (sensitive values hidden)"
+          echo '```'
+          terraform output 2>&1 || echo "(no outputs)"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Commit state to the branch
+      if: inputs.commit == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BRANCH: ${{ github.ref_name }}
+      run: |
+        set -euo pipefail
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        files=()
+        for f in terraform.tfstate terraform.tfstate.backup; do [[ -f "$f" ]] && files+=("$f"); done
+        (( ${#files[@]} )) || { echo "No state files to commit"; exit 0; }
+        git add -f -- "${files[@]}"
+        git diff --cached --quiet && { echo "State unchanged"; exit 0; }
+        git commit -m "Update terraform state [skip ci]"
+        git push origin "HEAD:${BRANCH}"
+
+    - name: Upload state backup
+      if: inputs.upload == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ inputs.working-directory }}/terraform.tfstate
+          ${{ inputs.working-directory }}/terraform.tfstate.backup
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ignore
