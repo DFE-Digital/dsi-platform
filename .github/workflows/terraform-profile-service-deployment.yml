@@ -79,6 +79,15 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: terraform init -input=false
 
+      - name: Show State
+        working-directory: terraform/deployment
+        run: |
+          echo "=== STATE FILE ==="
+          ls -la *.tfstate* || true
+
+          echo "=== RESOURCES ==="
+          terraform state list || true
+
       - name: Terraform Validate
         working-directory: ${{ env.WORKING_DIR }}
         run: terraform validate
