@@ -73,12 +73,6 @@ locals {
     [for k, a in var.apps : {
       app = k, role = "Key Vault Secrets User", scope = module.key_vault.id, principal_id = module.identity[k].principal_id
     } if a.key_vault_access],
-    [for k, a in var.apps : {
-      app = k, role = "App Configuration Data Reader", scope = module.app_configuration.id, principal_id = module.identity[k].principal_id
-    } if a.app_configuration_access],
-    [for v in values(local.service_bus_assignments) : {
-      app = v.app, role = v.role, scope = v.scope, principal_id = module.identity[v.app].principal_id
-    }],
   )
 }
 
@@ -261,6 +255,5 @@ module "web_app" {
   depends_on = [
     time_sleep.rbac_propagation,
     module.key_vault_private_endpoint,
-    module.app_configuration_private_endpoint,
   ]
 }
