@@ -45,10 +45,12 @@ apps = {
 }
 
 # Existing Service Bus namespace (looked up, not managed).
-service_bus = {
-  namespace_name      = "TODO-dev-servicebus-namespace"
-  resource_group_name = "TODO-dev-servicebus-rg"
-}
+
+service_bus = null
+# service_bus = {
+#   namespace_name      = "TODO-dev-servicebus-namespace"
+#   resource_group_name = "TODO-dev-servicebus-rg"
+# }
 
 # Dev's own VNet (looked up, not managed). Set enabled = true once the names are confirmed.
 network = {
