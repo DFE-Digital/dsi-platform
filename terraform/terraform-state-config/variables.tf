@@ -12,10 +12,10 @@ variable "tags" {
   default = {}
 }
 
-variable "principal_id" {
-  description = "The object ID of the principal (user, group, or service principal) to assign the role to."
-  type        = string
-}
+# variable "principal_id" {
+#   description = "The object ID of the principal (user, group, or service principal) to assign the role to."
+#   type        = string
+# }
 
 
 

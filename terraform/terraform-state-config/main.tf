@@ -12,5 +12,5 @@ module "storage_account" {
   resource_group_name = module.resource_group.name
   container_name      = var.container_name
   tags                = var.tags
-  principal_id        = var.principal_id
+  # principal_id        = var.principal_id
 }

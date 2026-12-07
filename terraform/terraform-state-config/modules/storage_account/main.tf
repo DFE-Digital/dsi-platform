@@ -15,8 +15,8 @@ resource "azurerm_storage_container" "this" {
   container_access_type = "private"
 }
 
-resource "azurerm_role_assignment" "terraform_state_blob_contributor" {
-  scope                = azurerm_storage_account.this.id
-  role_definition_name = "Storage Blob Data Contributor"
-  principal_id         = var.principal_id
-}
+# resource "azurerm_role_assignment" "terraform_state_blob_contributor" {
+#   scope                = azurerm_storage_account.this.id
+#   role_definition_name = "Storage Blob Data Contributor"
+#   principal_id         = var.principal_id
+# }
