@@ -1,5 +1,3 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.JavaScript;
 using Microsoft.Extensions.Configuration;
@@ -62,12 +60,13 @@ public static class FrontendResourceBuilderExtensions
             foreach (var name in environmentVariableNames) {
                 builder = builder.WithEnvironment(name, baseAddress);
             }
+
+            return builder;
         }
-        else {
-            var endpoint = frontendAssets.GetEndpoint("http");
-            foreach (var name in environmentVariableNames) {
-                builder = builder.WithEnvironment(name, endpoint);
-            }
+
+        var endpoint = frontendAssets.GetEndpoint("http");
+        foreach (var name in environmentVariableNames) {
+            builder = builder.WithEnvironment(name, endpoint);
         }
 
         return builder.WaitFor(frontendAssets);

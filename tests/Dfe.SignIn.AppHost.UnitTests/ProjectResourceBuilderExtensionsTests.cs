@@ -1,6 +1,5 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.Configuration;
 
 namespace Dfe.SignIn.AppHost.UnitTests;
@@ -22,7 +21,7 @@ public sealed class ProjectResourceBuilderExtensionsTests
                 </Project>
                 """);
             var properties = directory.CreateSubdirectory("Properties");
-            await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), """
+            await File.WriteAllTextAsync(Path.Combine(properties.FullName, "launchSettings.json"), /*lang=json,strict*/ """
                 {
                   "profiles": {
                     "https": {
@@ -79,7 +78,7 @@ public sealed class ProjectResourceBuilderExtensionsTests
                 "RaiseSupportTicketByEmail:SupportEmailAddress",
                 "RaiseSupportTicketByEmail:EmailTemplateId"
             }, new[] { "InteractionsRedisCache__ConnectionString" }),
-            "internal-api" => (new[] {
+            "internal-api" => ([
                 "EntityFramework:Directories:Host", "EntityFramework:Directories:Name",
                 "EntityFramework:Directories:Username", "EntityFramework:Directories:Password",
                 "EntityFramework:Organisations:Host", "EntityFramework:Organisations:Name",
@@ -87,14 +86,14 @@ public sealed class ProjectResourceBuilderExtensionsTests
                 "PublicApiSecretEncryption:Key",
                 "ExternalId:ClientId", "ExternalId:ClientSecret", "ExternalId:TenantId",
                 "GeneralRedisCache:DatabaseNumber", "GovNotify:ApiKey"
-            }, new[] { "GeneralRedisCache__ConnectionString", "BullMQ__ConnectionString" }),
-            "profile" => (new[] {
+            ], ["GeneralRedisCache__ConnectionString", "BullMQ__ConnectionString"]),
+            "profile" => ([
                 "Oidc:ClientId", "Oidc:ClientSecret", "Oidc:Authority", "Oidc:MetadataAddress",
                 "ExternalId:ClientId", "ExternalId:ClientSecret", "ExternalId:Authority",
                 "ExternalId:Instance", "ExternalId:TenantId",
                 "Session:DurationInMinutes", "Session:NotifyRemainingMinutes"
-            }, new[] { "GeneralRedisCache__ConnectionString", "SessionRedisCache__ConnectionString", "TokenRedisCache__ConnectionString" }),
-            "public-api" => (new[] {
+            ], ["GeneralRedisCache__ConnectionString", "SessionRedisCache__ConnectionString", "TokenRedisCache__ConnectionString"]),
+            "public-api" => ([
                 "BearerToken:ValidAudience", "PublicApiSecretEncryption:Key",
                 "SelectOrganisation:SelectOrganisationBaseAddress",
                 "EntityFramework:Organisations:Username", "EntityFramework:Organisations:Password",
@@ -103,7 +102,7 @@ public sealed class ProjectResourceBuilderExtensionsTests
                 "EntityFramework:Directories:Name", "EntityFramework:Directories:Host",
                 "EntityFramework:Audit:Username", "EntityFramework:Audit:Password",
                 "EntityFramework:Audit:Name", "EntityFramework:Audit:Host"
-            }, new[] { "SelectOrganisationSessionRedisCache__ConnectionString", "InteractionsRedisCache__ConnectionString" }),
+            ], ["SelectOrganisationSessionRedisCache__ConnectionString", "InteractionsRedisCache__ConnectionString"]),
             _ => throw new ArgumentOutOfRangeException(nameof(application))
         };
         var configurationValues = settings.ToDictionary(key => key, key => (string?)$"test-{key}");
