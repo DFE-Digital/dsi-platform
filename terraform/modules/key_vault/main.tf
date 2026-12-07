@@ -6,7 +6,7 @@
 #   - public network access OFF by default, and the firewall denies by default
 #   - no implicit access for VM deployment, disk encryption or ARM template deployment
 resource "azurerm_key_vault" "this" {
-  name                = var.name
+  name                = var.key_vault_name
   resource_group_name = var.resource_group_name
   location            = var.location
   tenant_id           = var.tenant_id
@@ -35,7 +35,7 @@ resource "azurerm_key_vault" "this" {
 
   lifecycle {
     precondition {
-      condition     = length(var.name) >= 3 && length(var.name) <= 24
+      condition     = length(var.key_vault_name) >= 3 && length(var.key_vault_name) <= 24
       error_message = "Key Vault names must be 3-24 characters. Shorten app_short_name (6 max in West Europe; North Europe adds -neu)."
     }
   }

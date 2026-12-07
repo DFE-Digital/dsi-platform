@@ -123,7 +123,7 @@ module "identity" {
 module "key_vault" {
   source = "../modules/key_vault"
 
-  name                          = module.naming.key_vault
+  key_vault_name                = var.key_vault_name
   resource_group_name           = module.resource_group.name
   location                      = var.location
   tenant_id                     = data.azurerm_client_config.current.tenant_id

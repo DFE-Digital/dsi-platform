@@ -25,11 +25,6 @@ output "shared_vnet" {
   value = "${local.org_prefix}-${var.project_name}-shd-vnet"
 }
 
-output "key_vault" {
-  description = "GUESS: not in the naming standard. Must be 3-24 characters."
-  value       = "${local.app_base}-kv"
-}
-
 output "user_assigned_identity" {
   description = "GUESS: not in the naming standard."
   value       = "${local.app_base}-uami"

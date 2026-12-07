@@ -20,14 +20,14 @@ enable_role_assignments = true
 
 apps = {
   profile = {
-    short_name               = "prf" # existing s141d03-signin-prf
-    key_vault_access         = false # manager: only the internal API needs Key Vault
+    short_name               = "profile" # existing s141d03-signin-prf
+    key_vault_access         = false     # manager: only the internal API needs Key Vault
     app_configuration_access = true
     service_bus_roles        = []
   }
 
   internal_api = {
-    short_name               = "prfapi" # GUESS: s141d03-signin-prfapi
+    short_name               = "internalapi" # GUESS: s141d03-signin-prfapi
     key_vault_access         = true
     app_configuration_access = true
     service_bus_roles        = []
