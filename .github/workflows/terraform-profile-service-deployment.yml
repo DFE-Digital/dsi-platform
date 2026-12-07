@@ -69,18 +69,29 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
+      - name: Restore State From Branch
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          ls -la
+          test -f terraform.tfstate && echo "Existing state found" || true
+
+      - name: Check State In Repo
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          find . -name "*.tfstate*" -type f
+
       - name: Terraform Init
         working-directory: ${{ env.WORKING_DIR }}
-        run: terraform init -reconfigure
+        run: terraform init -input=false
 
-      # - name: Show State
-      #   working-directory: terraform/deployment
-      #   run: |
-      #     echo "=== STATE FILE ==="
-      #     ls -la *.tfstate* || true
+      - name: Show State
+        working-directory: terraform/deployment
+        run: |
+          echo "=== STATE FILE ==="
+          ls -la *.tfstate* || true
 
-      #     echo "=== RESOURCES ==="
-      #     terraform state list || true
+          echo "=== RESOURCES ==="
+          terraform state list || true
 
       - name: Terraform Plan
         id: plan
@@ -183,7 +194,30 @@ jobs:
           actual=$(sha256sum tfplan | cut -d' ' -f1)
           test "$EXPECTED" = "$actual"
 
-      - name: Terraform Apply
-        id: apply
+      # - name: Terraform Apply
+      #   id: apply
+      #   working-directory: ${{ env.WORKING_DIR }}
+      #   run: terraform apply -auto-approve tfplan
+
+      - name: Commit State
+        if: always()
         working-directory: ${{ env.WORKING_DIR }}
-        run: terraform apply -auto-approve tfplan
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add terraform.tfstate terraform.tfstate.backup || true
+
+          git diff --cached --quiet && exit 0
+
+          git commit -m "Update terraform state [skip ci]"
+          git push origin HEAD:${{ github.ref_name }}
+
+      - name: Upload State
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-state-${{ github.run_number }}
+          path: |
+            terraform/deployment/terraform.tfstate
+            terraform/deployment/terraform.tfstate.backup
