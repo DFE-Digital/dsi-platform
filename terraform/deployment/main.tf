@@ -148,31 +148,31 @@ module "key_vault_private_endpoint" {
 
 # ---- App Configuration --------------------------------------------------------------
 
-# module "app_configuration" {
-#   source = "../modules/app_configuration"
+module "app_configuration" {
+  source = "../modules/app_configuration"
 
-#   name                          = module.naming.app_configuration
-#   resource_group_name           = module.resource_group.name
-#   location                      = var.location
-#   public_network_access_enabled = false
-#   purge_protection_enabled      = var.app_configuration_purge_protection_enabled
-#   soft_delete_retention_days    = var.app_configuration_soft_delete_retention_days
-#   tags                          = local.tags
-# }
+  name                          = module.naming.app_configuration
+  resource_group_name           = module.resource_group.name
+  location                      = var.location
+  public_network_access_enabled = false
+  purge_protection_enabled      = var.app_configuration_purge_protection_enabled
+  soft_delete_retention_days    = var.app_configuration_soft_delete_retention_days
+  tags                          = local.tags
+}
 
-# module "app_configuration_private_endpoint" {
-#   source = "../modules/private_endpoint"
-#   count  = local.private ? 1 : 0
+module "app_configuration_private_endpoint" {
+  source = "../modules/private_endpoint"
+  count  = local.private ? 1 : 0
 
-#   name                = module.naming.app_configuration_private_endpoint
-#   resource_group_name = module.resource_group.name
-#   location            = var.location
-#   subnet_id           = data.azurerm_subnet.private_endpoint[0].id
-#   target_resource_id  = module.app_configuration.id
-#   subresource_name    = "configurationStores"
-#   private_dns_zone_id = data.azurerm_private_dns_zone.app_configuration[0].id
-#   tags                = local.tags
-# }
+  name                = module.naming.app_configuration_private_endpoint
+  resource_group_name = module.resource_group.name
+  location            = var.location
+  subnet_id           = data.azurerm_subnet.private_endpoint[0].id
+  target_resource_id  = module.app_configuration.id
+  subresource_name    = "configurationStores"
+  private_dns_zone_id = data.azurerm_private_dns_zone.app_configuration[0].id
+  tags                = local.tags
+}
 
 # ---- RBAC for the apps' identities (all read or send/receive only) --------------------
 # Gated by var.enable_role_assignments. Off = the SPN cannot write role assignments yet: nothing below
