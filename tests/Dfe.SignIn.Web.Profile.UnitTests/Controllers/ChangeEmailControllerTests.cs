@@ -5,8 +5,8 @@ using Dfe.SignIn.Core.Contracts.Features.Users.ChangeEmailAddress;
 using Dfe.SignIn.Core.Contracts.Features.Users.CheckIsBlockedEmail;
 using Dfe.SignIn.Gateways.DistributedCache.Interactions;
 using Dfe.SignIn.TestHelpers.Helpers;
-using Dfe.SignIn.Web.Profile.Controllers;
 using Dfe.SignIn.Web.Profile.Configuration;
+using Dfe.SignIn.Web.Profile.Controllers;
 using Dfe.SignIn.Web.Profile.Models;
 using Dfe.SignIn.WebFramework.Mvc;
 using Dfe.SignIn.WebFramework.Mvc.Configuration;
@@ -195,20 +195,25 @@ public sealed class ChangeEmailControllerTests
             case "cancel":
                 client.Setup(x => x.CancelChangeEmailAddress(It.IsAny<Guid>(), cancellation.Token)).ThrowsAsync(exception);
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(operation));
         }
 
-        Task<IActionResult> Invoke() => operation switch {
-            "initiate" or "blocklist" => controller.PostIndex(null,
-                new ChangeEmailViewModel { EmailAddressInput = "new@example.com" }, cancellation.Token),
-            "confirm" => controller.PostVerificationCode(new VerificationCodeViewModel {
-                UserId = controller.User.GetUserId(),
-                NewEmailAddress = "new@example.com",
-                VerificationCodeInput = "123456",
-            }, cancellation.Token),
-            "pending" => controller.VerificationCode(cancellation.Token),
-            "cancel" => controller.PostCancel(cancellation.Token),
-            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
-        };
+        Task<IActionResult> Invoke()
+        {
+            return operation switch {
+                "initiate" or "blocklist" => controller.PostIndex(null,
+                    new ChangeEmailViewModel { EmailAddressInput = "new@example.com" }, cancellation.Token),
+                "confirm" => controller.PostVerificationCode(new VerificationCodeViewModel {
+                    UserId = controller.User.GetUserId(),
+                    NewEmailAddress = "new@example.com",
+                    VerificationCodeInput = "123456",
+                }, cancellation.Token),
+                "pending" => controller.VerificationCode(cancellation.Token),
+                "cancel" => controller.PostCancel(cancellation.Token),
+                _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+            };
+        }
 
         if (cancelled) {
             await Assert.ThrowsAsync<OperationCanceledException>(Invoke);

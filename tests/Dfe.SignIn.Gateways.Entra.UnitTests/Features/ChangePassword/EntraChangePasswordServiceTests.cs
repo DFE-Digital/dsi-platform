@@ -145,7 +145,7 @@ public sealed class EntraChangePasswordServiceTests
         using var httpClient = new HttpClient(new TestHttpMessageHandler(_ =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized) {
                 Content = new StringContent(
-                    "{\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Token expired\"}}",
+                    /*lang=json,strict*/ "{\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Token expired\"}}",
                     System.Text.Encoding.UTF8, "application/json")
             })));
         var service = CreateService(httpClient);
