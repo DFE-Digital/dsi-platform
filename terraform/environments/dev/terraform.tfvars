@@ -17,7 +17,7 @@ kv_soft_delete_retention_days = 7
 # Set to true once the new RBAC-capable client ID is in the dev-deploy AZURE_CLIENT_ID variable.
 # The pipeline can override this per run (workflow input enable-role-assignments, or the
 # ENABLE_ROLE_ASSIGNMENTS variable on the deploy environment) without editing this file.
-enable_role_assignments = true
+enable_role_assignments = false
 
 apps = {
   profile = {
