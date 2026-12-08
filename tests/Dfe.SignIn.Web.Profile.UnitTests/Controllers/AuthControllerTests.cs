@@ -141,7 +141,8 @@ public sealed class AuthControllerTests
             .Verify(x => x.Log(
                 LogLevel.Error,
                 It.IsAny<EventId>(),
-                It.IsAny<It.IsAnyType>(),
+                It.Is<It.IsAnyType>((state, _) =>
+                    state.ToString() == "Failed to publish sign-out audit event for user 15eb0a65-2d08-4f96-8dc9-9d77798e6c54."),
                 exception,
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
