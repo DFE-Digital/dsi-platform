@@ -88,7 +88,13 @@ builder.Services
 // API clients / Entra
 builder.Services
     .AddEntraDelegatedServices()
-    .AddUsersApiClient(tokenCredential);
+    .AddUsersApiClient(tokenCredential)
+    .AddInternalApiHealthCheck();
+
+builder.Services.AddHealthChecks().AddCheck(
+    "self",
+    () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(),
+    tags: [Dfe.SignIn.WebFramework.Configuration.HealthCheckExtensions.LiveTag]);
 
 // Local-only overrides
 // Allow self-signed IdP certificates on the OIDC backchannel in Local only.

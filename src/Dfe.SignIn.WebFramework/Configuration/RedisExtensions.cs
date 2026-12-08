@@ -48,14 +48,19 @@ public static class RedisExtensions
 
         services.TryAddSingleton(TimeProvider.System);
 
-        // Ensure that "redis" health check is only added once even when multiple
-        // redis stores are configured.
-        if (!services.Any(descriptor => descriptor.ServiceType == typeof(RedisHealthCheckMarker))) {
-            services.AddSingleton<RedisHealthCheckMarker>();
+        // One health check per redis store, named after the configuration section so
+        // that a failure identifies the store. Ensure it is only added once.
+        string healthCheckName = $"redis-{(configuration as IConfigurationSection)?.Key ?? cacheStoreKey}";
+        if (!services.Any(descriptor =>
+            descriptor.ServiceType == typeof(RedisHealthCheckMarker) &&
+            (string?)descriptor.ServiceKey == healthCheckName)
+        ) {
+            services.AddKeyedSingleton<RedisHealthCheckMarker>(healthCheckName);
             services.AddHealthChecks().AddRedis(
                 redisConnectionString: connectionString,
-                name: "redis",
+                name: healthCheckName,
                 failureStatus: HealthStatus.Unhealthy,
+                tags: [HealthCheckExtensions.ReadyTag, "cache"],
                 timeout: TimeSpan.FromSeconds(5)
             );
         }

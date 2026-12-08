@@ -157,6 +157,7 @@
     <PackageVersion Include="Moq.AutoMock" Version="3.5.0" />
     <!-- Integration testing -->
     <PackageVersion Include="Testcontainers.MsSql" Version="4.10.0" />
+    <PackageVersion Include="Testcontainers.Redis" Version="4.10.0" />
     <PackageVersion Include="Respawn" Version="7.0.0" />
   </ItemGroup>
   <!--Message-->
