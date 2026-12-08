@@ -5,6 +5,7 @@ location              = "westeurope"
 platform_short_name   = "prf"
 resource_group_suffix = "-rg"                   # matches the existing s141d03-prf-rg
 key_vault_name        = "s141d03-signin-prf-kv" # GUESS: matches the existing s141d03-prf-kv
+resource_group_name   = "s141d03-signin-prf-rg" # GUESS: matches the existing s141d03-prf-rg
 
 application_tier     = "prestier"
 group_index          = 9 # GUESS: keep whatever your current dev tfvars uses, or the plan will be replaced

@@ -28,84 +28,14 @@ module "app_naming" {
   group_index       = var.group_index
 }
 
-locals {
-  private = var.network.enabled
-
-  tags = merge({
-    Environment = module.naming.org_prefix
-    Product     = "DfE Sign-in"
-    Application = var.platform_short_name
-    ManagedBy   = "Terraform"
-  }, var.tags)
-
-  service_bus_fqdn = var.service_bus == null ? null : "${var.service_bus.namespace_name}.servicebus.windows.net"
-
-  # One entry per (app, role, scope) for Service Bus.
-  service_bus_assignments = var.service_bus == null ? {} : merge([
-    for app_key, app in var.apps : {
-      for r in app.service_bus_roles :
-      "${app_key}|${r.role}|${coalesce(r.entity, "namespace")}" => {
-        app   = app_key
-        role  = r.role
-        scope = r.entity == null ? data.azurerm_servicebus_namespace.this[0].id : "${data.azurerm_servicebus_namespace.this[0].id}/${r.entity}"
-      }
-    }
-  ]...)
-
-  # App settings every app gets, plus its own. AZURE_CLIENT_ID makes DefaultAzureCredential pick the
-  # app's user-assigned identity.
-  # app_settings = {
-  #   for k, app in var.apps : k => merge(
-  #     { AZURE_CLIENT_ID = module.identity[k].client_id },
-  #     app.app_configuration_access ? { (var.app_configuration_endpoint_setting) = module.app_configuration.endpoint } : {},
-  #     length(app.service_bus_roles) > 0 && local.service_bus_fqdn != null ? { (var.service_bus_namespace_setting) = local.service_bus_fqdn } : {},
-  #     { for setting, secret in app.key_vault_references :
-  #     setting => "@Microsoft.KeyVault(VaultName=${module.naming.key_vault};SecretName=${secret})" },
-  #     app.app_settings,
-  #   )
-  # }
-}
-
-# Every role the apps need, in one list. Created by the modules below when var.enable_role_assignments is
-# true; otherwise shown in output.pending_role_assignments so they can be granted by hand.
-locals {
-  required_role_assignments = concat(
-    [for k, a in var.apps : {
-      app = k, role = "Key Vault Secrets User", scope = module.key_vault.id, principal_id = module.identity[k].principal_id
-    } if a.key_vault_access],
-  )
-}
-
-# check "role_assignments_enabled" {
-#   assert {
-#     condition     = var.enable_role_assignments
-#     error_message = "enable_role_assignments is false: the web apps deploy but cannot read Key Vault, App Configuration or Service Bus until the roles in output.pending_role_assignments are granted (by an admin, or by re-running with the switch on once the SPN can write role assignments)."
-#   }
-# }
-
-# # Private Key Vault and App Configuration are only reachable from the apps through the VNet.
-# check "apps_can_reach_private_services" {
-#   assert {
-#     condition     = local.private
-#     error_message = "network.enabled is false: Key Vault and App Configuration have public access off, so the apps cannot read them until this environment's VNet values are set and network.enabled = true."
-#   }
-# }
-
-# check "service_bus_configured" {
-#   assert {
-#     condition     = var.service_bus != null || alltrue([for a in values(var.apps) : length(a.service_bus_roles) == 0])
-#     error_message = "Apps ask for Service Bus roles but var.service_bus is null, so no Service Bus access is granted."
-#   }
-# }
-
 # ---- Resource group and identities ---------------------------------------------------
 
 module "resource_group" {
   source = "../modules/resource_group"
 
-  name     = module.naming.resource_group
-  location = var.location
-  tags     = local.tags
+  resource_group_name = var.resource_group_name
+  location            = var.location
+  tags                = local.tags
 }
 
 module "identity" {
