@@ -1,4 +1,4 @@
-name: Profile Service Deployment
+name: DfE SignIn Services Deployment
 
 on:
   push:
