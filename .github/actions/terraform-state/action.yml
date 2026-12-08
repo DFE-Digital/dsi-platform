@@ -1,0 +1,82 @@
+name: Terraform State
+description: >
+  Restores or saves Terraform state as a GitHub Actions artifact.
+  With backend "remote" it does nothing, because the azurerm backend holds the state.
+
+inputs:
+  mode:
+    description: "restore or save"
+    required: true
+  backend:
+    description: "artifact or remote"
+    required: true
+  working-directory:
+    description: "Terraform root module"
+    required: true
+  download:
+    description: "restore only: download the latest state artifact (false when the state comes from the plan artifact)"
+    required: false
+    default: "true"
+  artifact-name:
+    description: "Name of the state artifact"
+    required: false
+    default: terraform-state
+  retention-days:
+    description: "save only: days to keep the state artifact"
+    required: false
+    default: "90"
+
+runs:
+  using: composite
+  steps:
+    - name: Check Inputs
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        BACKEND: ${{ inputs.backend }}
+      run: |
+        case "$MODE" in restore|save) ;; *) echo "::error::mode must be restore or save, got '$MODE'"; exit 1 ;; esac
+        case "$BACKEND" in artifact|remote) ;; *) echo "::error::backend must be artifact or remote, got '$BACKEND'"; exit 1 ;; esac
+        echo "State backend: $BACKEND ($MODE)"
+
+    # Artifact mode: replace the azurerm backend block with a local one for this run only.
+    - name: Use Local Backend
+      if: inputs.backend == 'artifact' && inputs.mode == 'restore'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        cat > backend_override.tf <<'TF'
+        terraform {
+          backend "local" {}
+        }
+        TF
+
+    - name: Restore State
+      if: inputs.backend == 'artifact' && inputs.mode == 'restore' && inputs.download == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        NAME: ${{ inputs.artifact-name }}
+      run: |
+        id=$(gh api "repos/${REPO}/actions/artifacts?name=${NAME}&per_page=100" \
+          --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].id // empty')
+
+        if [ -n "$id" ]; then
+          echo "Restoring state from artifact $id"
+          gh api "repos/${REPO}/actions/artifacts/$id/zip" > state.zip
+          unzip -o state.zip
+          rm state.zip
+        else
+          echo "No previous state, starting fresh"
+        fi
+
+    - name: Save State
+      if: inputs.backend == 'artifact' && inputs.mode == 'save' && hashFiles(format('{0}/terraform.tfstate', inputs.working-directory)) != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/terraform.tfstate
+        retention-days: ${{ inputs.retention-days }}
+        overwrite: true
