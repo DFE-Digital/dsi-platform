@@ -200,3 +200,23 @@ variable "key_vault_name" {
   type = string
 }
 
+# ---- ACR Pull (existing user-assigned identity, looked up, not managed) ----------------
+variable "acr_name" {
+  description = "Azure Container Registry name"
+  type        = string
+}
+
+variable "acr_resource_group" {
+  description = "Resource group containing the Azure Container Registry"
+  type        = string
+}
+
+variable "acr_identity_name" {
+  description = "User Assigned Managed Identity used for ACR pulls"
+  type        = string
+}
+
+variable "acr_identity_resource_group" {
+  description = "Resource group containing the ACR pull identity"
+  type        = string
+}
