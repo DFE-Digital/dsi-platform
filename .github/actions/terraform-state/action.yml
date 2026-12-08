@@ -80,3 +80,5 @@ runs:
         path: ${{ inputs.working-directory }}/terraform.tfstate
         retention-days: ${{ inputs.retention-days }}
         overwrite: true
+      run: |
+        echo "Saved state to artifact ${{ inputs.artifact-name }}"
