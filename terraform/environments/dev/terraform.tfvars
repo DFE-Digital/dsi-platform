@@ -2,7 +2,7 @@
 environment_type      = "d"
 environment_index     = 3
 location              = "westeurope"
-platform_short_name   = "signin"
+platform_short_name   = "prf"
 resource_group_suffix = "-rg"                   # matches the existing s141d03-prf-rg
 key_vault_name        = "s141d03-signin-prf-kv" # GUESS: matches the existing s141d03-prf-kv
 
