@@ -12,7 +12,8 @@ terraform {
     }
   }
 
-  # State: local for now (the pipeline commits it to the branch). When the state storage account exists,
-  # uncomment and init with -backend-config=../environments/<env>/backend.hcl -migrate-state.
-  # backend "azurerm" {}
+  # Remote state. Settings come from -backend-config=../environments/<env>/backend.hcl.
+  # With STATE_BACKEND=artifact the pipeline writes backend_override.tf (backend "local")
+  # and keeps state in a GitHub Actions artifact instead.
+  backend "azurerm" {}
 }
