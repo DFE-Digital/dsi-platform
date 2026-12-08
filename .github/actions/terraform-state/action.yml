@@ -75,11 +75,14 @@ runs:
     - name: Save State
       if: inputs.backend == 'artifact' && inputs.mode == 'save' && hashFiles(format('{0}/terraform.tfstate', inputs.working-directory)) != ''
       uses: actions/upload-artifact@v4
-      shell: bash
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ inputs.working-directory }}/terraform.tfstate
         retention-days: ${{ inputs.retention-days }}
         overwrite: true
+
+    - name: State Saved Message
+      if: inputs.backend == 'artifact' && inputs.mode == 'save'
+      shell: bash
       run: |
         echo "Saved state to artifact ${{ inputs.artifact-name }}"
