@@ -3,7 +3,7 @@ output "id" {
 }
 
 output "app_configuration_name" {
-  value = azurerm_app_configuration.this.app_configuration_name
+  value = azurerm_app_configuration.this.name
 }
 
 output "endpoint" {
