@@ -54,7 +54,7 @@ resource "time_sleep" "rbac_propagation" {
   create_duration = var.rbac_propagation_wait
 
   depends_on = [
-    module.kv_secrets_user,
+    # module.kv_secrets_user,
     module.key_vault_private_endpoint,
   ]
 }
