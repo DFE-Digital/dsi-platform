@@ -4,14 +4,27 @@
 # (or the next run with the switch on) must grant before the apps can read Key Vault, App Configuration
 # or Service Bus.
 
-module "kv_secrets_user" {
-  source   = "../modules/role_assignment"
-  for_each = { for k, a in var.apps : k => a if a.key_vault_access && var.enable_role_assignments }
+# module "kv_secrets_user" {
+#   source   = "../modules/role_assignment"
+#   for_each = { for k, a in var.apps : k => a if a.key_vault_access && var.enable_role_assignments }
 
-  scope                = module.key_vault.id
-  role_definition_name = "Key Vault Secrets User"
-  principal_id         = module.identity[each.key].principal_id
-  description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
+#   scope                = module.key_vault.id
+#   role_definition_name = "Key Vault Secrets User"
+#   principal_id         = module.identity[each.key].principal_id
+#   description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
+# }
+
+resource "azurerm_key_vault_access_policy" "internal_api" {
+  key_vault_id = module.key_vault.id
+
+  tenant_id = data.azurerm_client_config.current.tenant_id
+
+  object_id = module.identity["internal_api"].principal_id
+
+  secret_permissions = [
+    "Get",
+    "List"
+  ]
 }
 
 module "app_configuration_reader" {
@@ -62,8 +75,8 @@ module "acr_pull" {
 #   principal_id         = "d9e1189c-d86a-4f4b-8f02-122ac5273d00"
 # }
 
-resource "azurerm_key_vault_secret" "internal_api_url" {
-  name         = "InternalApiClient--BaseUrl"
-  value        = "https://example.com"
-  key_vault_id = module.key_vault.id
-}
+# resource "azurerm_key_vault_secret" "internal_api_url" {
+#   name         = "InternalApiClient--BaseUrl"
+#   value        = "https://example.com"
+#   key_vault_id = module.key_vault.id
+# }
