@@ -73,3 +73,7 @@ acr_config = {
   resource_group_name = "s141d03-cr"
 }
 
+internal_api_image_name = "dev/internal-api"
+
+image_tag = "29235324885"
+
