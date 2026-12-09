@@ -81,7 +81,7 @@ module "key_vault_private_endpoint" {
 module "app_configuration" {
   source = "../modules/app_configuration"
 
-  name                          = var.app_configuration_name
+  app_configuration_name        = var.app_configuration_name
   resource_group_name           = module.resource_group.name
   location                      = var.location
   public_network_access_enabled = false
