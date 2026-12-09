@@ -1,0 +1,243 @@
+name: DfE SignIn Services Deployment
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "terraform/**"
+      - ".github/workflows/deploy-dfe-signin-services.yml"
+      - ".github/actions/terraform-state/**"
+
+  workflow_dispatch:
+    inputs:
+      enable-role-assignments:
+        description: "Create role assignments?"
+        type: choice
+        options:
+          - tfvars
+          - true
+          - false
+        default: tfvars
+      state-backend:
+        description: "Where Terraform state lives (vars = use the STATE_BACKEND variable)"
+        type: choice
+        options:
+          - vars
+          - artifact
+          - remote
+        default: vars
+
+permissions: {}
+
+concurrency:
+  group: terraform-profile-service-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.12.2"
+  WORKING_DIR: terraform/deployment
+  VAR_FILE: ../environments/dev/terraform.tfvars
+  BACKEND_CONFIG: ../environments/dev/backend.hcl
+  STATE_BACKEND: ${{ (inputs.state-backend && inputs.state-backend != 'vars') && inputs.state-backend || vars.STATE_BACKEND || 'artifact' }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  plan:
+    name: Plan (dev)
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    outputs:
+      has-changes: ${{ steps.plan.outputs.has_changes }}
+      plan-sha256: ${{ steps.plan.outputs.sha256 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Environment Variables
+        run: |
+          for v in ARM_CLIENT_ID ARM_TENANT_ID ARM_SUBSCRIPTION_ID; do
+            [[ -n "${!v}" ]] || exit 1
+          done
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Restore State
+        uses: ./.github/actions/terraform-state
+        with:
+          mode: restore
+          backend: ${{ env.STATE_BACKEND }}
+          working-directory: ${{ env.WORKING_DIR }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          if [ "$STATE_BACKEND" = "remote" ]; then
+            terraform init -input=false -backend-config="${BACKEND_CONFIG}"
+          else
+            terraform init -input=false
+          fi
+
+      - name: Show State
+        working-directory: terraform/deployment
+        run: |
+          echo "=== STATE FILE ==="
+          ls -la *.tfstate* || true
+
+          echo "=== RESOURCES ==="
+          terraform state list || true
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          set +e
+
+          terraform plan \
+            -var-file="${VAR_FILE}" \
+            -out=tfplan \
+            -no-color \
+            -detailed-exitcode
+
+          rc=$?
+
+          set -e
+
+          if [ "$rc" = "1" ]; then
+            exit 1
+          fi
+
+          echo "has_changes=$([ "$rc" = "2" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+          terraform show -no-color tfplan > plan.txt
+
+          echo "sha256=$(sha256sum tfplan | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-profile-service
+          path: |
+            terraform/deployment/tfplan
+            terraform/deployment/plan.txt
+            terraform/deployment/terraform.tfstate
+
+      - name: Refresh State Artifact
+        uses: ./.github/actions/terraform-state
+        with:
+          mode: save
+          backend: ${{ env.STATE_BACKEND }}
+          working-directory: ${{ env.WORKING_DIR }}
+
+  approve:
+    needs: plan
+
+    if: >
+      needs.plan.outputs.has-changes == 'true' &&
+      contains(
+        fromJSON('[
+          "refs/heads/main",
+          "refs/heads/feature/DSI-9233-profile-service-poc"
+        ]'),
+        github.ref
+      )
+
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    steps:
+      - run: echo "Approved"
+
+  apply:
+    needs:
+      - plan
+      - approve
+
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      # State comes from the plan artifact below, so this only sets up the backend.
+      - name: Prepare State Backend
+        uses: ./.github/actions/terraform-state
+        with:
+          mode: restore
+          backend: ${{ env.STATE_BACKEND }}
+          working-directory: ${{ env.WORKING_DIR }}
+          download: "false"
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          if [ "$STATE_BACKEND" = "remote" ]; then
+            terraform init -input=false -backend-config="${BACKEND_CONFIG}"
+          else
+            terraform init -input=false
+          fi
+
+      - name: Download Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-profile-service
+          path: ${{ env.WORKING_DIR }}
+
+      - name: Verify Plan
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          EXPECTED: ${{ needs.plan.outputs.plan-sha256 }}
+        run: |
+          actual=$(sha256sum tfplan | cut -d' ' -f1)
+          test "$EXPECTED" = "$actual"
+
+      - name: Terraform Apply
+        id: apply
+        working-directory: ${{ env.WORKING_DIR }}
+        run: terraform apply -auto-approve tfplan
+
+      - name: Upload State
+        if: always()
+        uses: ./.github/actions/terraform-state
+        with:
+          mode: save
+          backend: ${{ env.STATE_BACKEND }}
+          working-directory: ${{ env.WORKING_DIR }}
