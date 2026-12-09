@@ -56,8 +56,14 @@ module "acr_pull" {
   description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
 }
 
-resource "azurerm_role_assignment" "kv_reader" {
-  scope                = module.key_vault.id
-  role_definition_name = "Reader"
-  principal_id         = "d9e1189c-d86a-4f4b-8f02-122ac5273d00"
+# resource "azurerm_role_assignment" "kv_reader" {
+#   scope                = module.key_vault.id
+#   role_definition_name = "Reader"
+#   principal_id         = "d9e1189c-d86a-4f4b-8f02-122ac5273d00"
+# }
+
+resource "azurerm_key_vault_secret" "internal_api_url" {
+  name         = "InternalApiClient--BaseUrl"
+  value        = "https://example.com"
+  key_vault_id = module.key_vault.id
 }
