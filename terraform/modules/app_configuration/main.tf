@@ -7,7 +7,7 @@
 #   - Public network access off by default: reached through a private endpoint.
 #   - Standard SKU: needed for private endpoints, soft delete and purge protection.
 resource "azurerm_app_configuration" "this" {
-  name                = var.name
+  name                = var.app_configuration_name
   resource_group_name = var.resource_group_name
   location            = var.location
   sku                 = "standard"
@@ -20,7 +20,7 @@ resource "azurerm_app_configuration" "this" {
 
   lifecycle {
     precondition {
-      condition     = length(var.name) >= 5 && length(var.name) <= 50
+      condition     = length(var.app_configuration_name) >= 5 && length(var.app_configuration_name) <= 50
       error_message = "App Configuration names must be 5-50 characters."
     }
   }

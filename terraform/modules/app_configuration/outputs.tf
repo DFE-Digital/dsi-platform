@@ -2,8 +2,8 @@ output "id" {
   value = azurerm_app_configuration.this.id
 }
 
-output "name" {
-  value = azurerm_app_configuration.this.name
+output "app_configuration_name" {
+  value = azurerm_app_configuration.this.app_configuration_name
 }
 
 output "endpoint" {

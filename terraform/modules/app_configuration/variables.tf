@@ -1,5 +1,6 @@
-variable "name" {
-  type = string
+variable "app_configuration_name" {
+  description = "Name of the App Configuration store"
+  type        = string
 }
 
 variable "resource_group_name" {
