@@ -13,7 +13,7 @@ variable "location" {
 variable "sku_name" {
   description = "Plan SKU. The architecture diagram uses P1v3 for prestier and midtier plans."
   type        = string
-  default     = "P1v3"
+  default     = "P0v3"
 }
 
 variable "worker_count" {

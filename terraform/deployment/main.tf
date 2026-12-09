@@ -168,7 +168,7 @@ module "acr_pull" {
   source   = "../modules/role_assignment"
   for_each = { for k, a in var.apps : k => a if var.enable_role_assignments }
 
-  scope                = data.azurerm_container_registry.acr.id
+  scope                = data.azurerm_container_registry.this.id
   role_definition_name = "AcrPull"
   principal_id         = module.identity[each.key].principal_id
   description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
