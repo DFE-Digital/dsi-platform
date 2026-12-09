@@ -10,7 +10,7 @@ app_configuration_name = "s141d03-signin-091226-appcs" # GUESS: matches the exis
 
 application_tier     = "prestier"
 group_index          = 9 # GUESS: keep whatever your current dev tfvars uses, or the plan will be replaced
-app_service_plan_sku = "P1v3"
+app_service_plan_sku = "P0v3"
 
 kv_soft_delete_retention_days = 7
 
