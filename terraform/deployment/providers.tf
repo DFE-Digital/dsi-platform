@@ -5,7 +5,7 @@ provider "azurerm" {
     key_vault {
       # Never purge on destroy: secrets are managed outside Terraform and must survive.
       purge_soft_delete_on_destroy    = false
-      recover_soft_deleted_key_vaults = true
+      recover_soft_deleted_key_vaults = false
     }
     app_configuration {
       purge_soft_delete_on_destroy = false
