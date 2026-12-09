@@ -164,21 +164,21 @@ module "app_service_plan" {
   tags                = local.tags
 }
 
-module "acr_pull" {
-  source = "../modules/role_assignment"
+# module "acr_pull" {
+#   source = "../modules/role_assignment"
 
-  for_each = {
-    for k, a in var.apps :
-    k => a
-    if a.acr_pull_access && var.enable_role_assignments
-  }
+#   for_each = {
+#     for k, a in var.apps :
+#     k => a
+#     if a.acr_pull_access && var.enable_role_assignments
+#   }
 
-  scope                = data.azurerm_container_registry.this.id
-  role_definition_name = "AcrPull"
-  principal_id         = module.identity[each.key].principal_id
+#   scope                = data.azurerm_container_registry.this.id
+#   role_definition_name = "AcrPull"
+#   principal_id         = module.identity[each.key].principal_id
 
-  description = "${module.app_naming[each.key].app_service} pulls container images from ACR"
-}
+#   description = "${module.app_naming[each.key].app_service} pulls container images from ACR"
+# }
 
 module "web_app" {
   source   = "../modules/linux_web_app"

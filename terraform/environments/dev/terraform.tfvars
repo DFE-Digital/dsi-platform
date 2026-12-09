@@ -68,11 +68,3 @@ acr_resource_group = "s141d03-cr"
 acr_identity_name           = "s141d03-signin-cr-id"
 acr_identity_resource_group = "s141d03-cr"
 
-identity {
-  type = "UserAssigned"
-
-  identity_ids = [
-    data.azurerm_user_assigned_identity.acr.id
-  ]
-}
-
