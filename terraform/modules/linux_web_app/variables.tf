@@ -64,3 +64,22 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "docker_registry_url" {
+  type    = string
+  default = null
+}
+
+variable "docker_image_name" {
+  type    = string
+  default = null
+}
+variable "container_image_tag" {
+  type    = string
+  default = null
+}
+
+variable "container_registry_managed_identity_client_id" {
+  type    = string
+  default = null
+}
