@@ -221,6 +221,10 @@ variable "acr_identity_resource_group" {
   type        = string
 }
 
+variable "acr_config" {
+  type = object({ name = string, resource_group_name = string })
+}
+
 #Application settings for the apps. These are merged with the Key Vault references and the App Configuration endpoint setting.
 variable "app_configuration_name" {
   description = "Name of the App Configuration store"

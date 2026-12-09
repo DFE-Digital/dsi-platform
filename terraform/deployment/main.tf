@@ -120,15 +120,15 @@ module "kv_secrets_user" {
   description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
 }
 
-# module "app_configuration_reader" {
-#   source   = "../modules/role_assignment"
-#   for_each = { for k, a in var.apps : k => a if a.app_configuration_access && var.enable_role_assignments }
+module "app_configuration_reader" {
+  source   = "../modules/role_assignment"
+  for_each = { for k, a in var.apps : k => a if a.app_configuration_access && var.enable_role_assignments }
 
-#   scope                = module.app_configuration.id
-#   role_definition_name = "App Configuration Data Reader"
-#   principal_id         = module.identity[each.key].principal_id
-#   description          = "${module.app_naming[each.key].app_service} reads App Configuration"
-# }
+  scope                = module.app_configuration.id
+  role_definition_name = "App Configuration Data Reader"
+  principal_id         = module.identity[each.key].principal_id
+  description          = "${module.app_naming[each.key].app_service} reads App Configuration"
+}
 
 # module "service_bus_role" {
 #   source   = "../modules/role_assignment"
@@ -164,21 +164,15 @@ module "app_service_plan" {
   tags                = local.tags
 }
 
-# module "acr_pull" {
-#   source = "../modules/role_assignment"
+module "acr_pull" {
+  source   = "../modules/role_assignment"
+  for_each = { for k, a in var.apps : k => a if var.enable_role_assignments }
 
-#   for_each = {
-#     for k, a in var.apps :
-#     k => a
-#     if a.acr_pull_access && var.enable_role_assignments
-#   }
-
-#   scope                = data.azurerm_container_registry.this.id
-#   role_definition_name = "AcrPull"
-#   principal_id         = module.identity[each.key].principal_id
-
-#   description = "${module.app_naming[each.key].app_service} pulls container images from ACR"
-# }
+  scope                = data.azurerm_container_registry.acr.id
+  role_definition_name = "AcrPull"
+  principal_id         = module.identity[each.key].principal_id
+  description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
+}
 
 module "web_app" {
   source   = "../modules/linux_web_app"

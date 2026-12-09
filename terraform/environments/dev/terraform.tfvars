@@ -61,11 +61,15 @@ network = {
 
 
 # Used for ACR Pull role assignment. The dev SPN is used for Terraform, so it needs to be able to pull the container image from the registry.
-acr_resource_id    = "/subscriptions/00000000-0000-0000-0000"
 acr_name           = "s141d03signinshdcr"
 acr_resource_group = "s141d03-cr"
 
 # Need to find this identity next
 acr_identity_name           = "s141d03-signin-cr-id"
 acr_identity_resource_group = "s141d03-cr"
+
+acr_config = {
+  name                = "s141d03signinshdcr",
+  resource_group_name = "s141d03-cr"
+}
 
