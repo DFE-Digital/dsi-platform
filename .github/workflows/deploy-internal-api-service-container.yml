@@ -1,0 +1,77 @@
+name: Deploy Internal API Services Container
+
+on:
+  push:
+    branches:
+      - main
+
+    paths:
+      - "src/**"
+      - "Dockerfile"
+      - ".github/workflows/deploy-internal-api-service-container.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  IMAGE_NAME: internal-api-service
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    outputs:
+      image_tag: ${{ github.run_id }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login ACR
+        run: |
+          az acr login \
+            --name ${{ vars.ACR_NAME }}
+
+      - name: Build Image
+        run: |
+          docker build \
+            -t ${{ vars.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.run_id }} \
+            .
+
+      - name: Push Image
+        run: |
+          docker push \
+            ${{ vars.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.run_id }}
+
+  deploy:
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        working-directory: terraform/deployment
+        run: terraform init
+
+      # - name: Terraform Apply
+      #   working-directory: terraform/deployment
+      #   run: |
+      #     terraform apply \
+      #       -auto-approve \
+      #       -var=image_tag=${{ github.run_id }}

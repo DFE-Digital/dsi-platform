@@ -37,3 +37,14 @@ data "azurerm_servicebus_namespace" "this" {
   name                = var.service_bus.namespace_name
   resource_group_name = var.service_bus.resource_group_name
 }
+
+# ---- Existing User Assigned Identity for ACR Pull ----
+data "azurerm_user_assigned_identity" "acr" {
+  name                = var.acr_identity_name
+  resource_group_name = var.acr_identity_resource_group
+}
+
+data "azurerm_container_registry" "this" {
+  name                = var.acr_name
+  resource_group_name = var.acr_resource_group
+}

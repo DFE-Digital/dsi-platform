@@ -57,3 +57,22 @@ network = {
   app_integration_subnet       = "s141d03-prestier-g9-sn" # naming standard; must be delegated to Microsoft.Web/serverFarms
   dns_zone_resource_group_name = "TODO-dev-dns-rg"        # holds privatelink.vaultcore.azure.net and privatelink.azconfig.io
 }
+
+
+# Used for ACR Pull role assignment. The dev SPN is used for Terraform, so it needs to be able to pull the container image from the registry.
+acr_resource_id    = "/subscriptions/00000000-0000-0000-0000"
+acr_name           = "s141d03signinshdcr"
+acr_resource_group = "s141d03-cr"
+
+# Need to find this identity next
+acr_identity_name           = "s141d03-signin-cr-id"
+acr_identity_resource_group = "s141d03-cr"
+
+identity {
+  type = "UserAssigned"
+
+  identity_ids = [
+    data.azurerm_user_assigned_identity.acr.id
+  ]
+}
+
