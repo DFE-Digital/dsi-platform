@@ -13,7 +13,7 @@ resource "azurerm_key_vault" "this" {
   sku_name            = "standard"
   tags                = var.tags
 
-  rbac_authorization_enabled = true
+  rbac_authorization_enabled = false
 
   enabled_for_deployment          = false
   enabled_for_disk_encryption     = false
