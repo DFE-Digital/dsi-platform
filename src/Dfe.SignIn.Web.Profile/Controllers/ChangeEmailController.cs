@@ -2,6 +2,7 @@ using System.Net;
 using Dfe.SignIn.Core.Contracts.Features.Users;
 using Dfe.SignIn.Core.Contracts.Features.Users.ChangeEmailAddress;
 using Dfe.SignIn.Core.Contracts.Features.Users.CheckIsBlockedEmail;
+using Dfe.SignIn.Web.Profile.Configuration;
 using Dfe.SignIn.Web.Profile.Models;
 using Dfe.SignIn.WebFramework.Mvc.Configuration;
 using Dfe.SignIn.WebFramework.Mvc.Policies;
@@ -20,8 +21,7 @@ namespace Dfe.SignIn.Web.Profile.Controllers;
 public sealed class ChangeEmailController(
     IOptionsMonitor<ApplicationOidcOptions> oidcOptionsAccessor,
     IUsersApiClient usersApiClient,
-    //TODO: Review and remove dependency on IConfiguration
-    IConfiguration configuration,
+    IOptions<EmailValidationSettings> EmailValidationSettings,
     ILogger<ChangeEmailController> logger
 ) : Controller
 {
@@ -38,21 +38,35 @@ public sealed class ChangeEmailController(
         ChangeEmailViewModel viewModel,
         CancellationToken cancellationToken)
     {
-
         var validationResult = await viewModel.ValidateAsync<ChangeEmailViewModelValidator, ChangeEmailViewModel>();
         if (!validationResult.IsValid) {
             validationResult.AddToModelState(this.ModelState);
             return this.View("Index");
         }
 
-        var emailValidationEnabled = configuration.GetValue<bool>("EmailValidation");
-        if (emailValidationEnabled) {
+        try {
+            return await this.InitiateEmailChangeAsync(viewModel, resend == true, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) {
+            logger.LogError(ex, "Failed to initiate change email address for user {UserId}.", this.User.GetUserId());
+            return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
+        }
+    }
+
+    private async Task<IActionResult> InitiateEmailChangeAsync(
+        ChangeEmailViewModel viewModel, bool isResend, CancellationToken cancellationToken)
+    {
+        if (EmailValidationSettings.Value.Enabled) {
             var blockedResponse = await usersApiClient.CheckIfEmailAddressIsBlocked(new CheckIsBlockedEmailAddressRequest {
                 EmailAddress = viewModel.EmailAddressInput!
             }, cancellationToken);
 
-            var isBlocked = !blockedResponse.IsSuccessStatusCode || blockedResponse.Content is null || blockedResponse.Content.IsBlocked;
-            if (isBlocked) {
+            if (!blockedResponse.IsSuccessStatusCode || blockedResponse.Content is null) {
+                logger.LogError("Failed to check email blocklist. StatusCode: {StatusCode}", blockedResponse.StatusCode);
+                return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
+            }
+
+            if (blockedResponse.Content.IsBlocked) {
                 this.ModelState.AddModelError(
                     nameof(viewModel.EmailAddressInput),
                     "This email address is not valid for this service. Generic email names (for example, headmaster@, admin@) and domains (for example, @yahoo.co.uk, @gmail.com) compromise security. Enter an email address that is associated with your organisation.");
@@ -67,12 +81,20 @@ public sealed class ChangeEmailController(
         );
 
         var response = await usersApiClient.InitiateChangeEmailAddress(this.User.GetUserId(), request, cancellationToken);
+        return await this.HandleInitiateChangeResponseAsync(response, viewModel.EmailAddressInput!, isResend);
+    }
+
+    private async Task<IActionResult> HandleInitiateChangeResponseAsync(
+        Refit.IApiResponse response,
+        string emailAddress,
+        bool isResend)
+    {
         if (response.IsSuccessStatusCode) {
-            if (resend == true) {
+            if (isResend) {
                 this.SetFlashSuccess(
                     heading: "Verification code resent",
                     message: $"""
-                        We have sent an account verification email to {viewModel.EmailAddressInput}.
+                        We have sent an account verification email to {emailAddress}.
                         If the email address you provided is valid you will receive an email containing a verification code.
                         """
                 );
@@ -89,7 +111,7 @@ public sealed class ChangeEmailController(
             //It's needed to show the users 'new' email in the flash message. Without it
             //we have no way of knowing what the user tried to use. If we don't show
             //anything we leak the fact that the email is in use causing a information leak.
-            this.TempData["NewEmail"] = viewModel.EmailAddressInput;
+            this.TempData[VerificationCodeViewModel.NewEmailAddressTempDataKey] = emailAddress;
 
             return this.RedirectToAction(nameof(VerificationCode));
         }
@@ -109,7 +131,10 @@ public sealed class ChangeEmailController(
             return this.RedirectToAction(nameof(VerificationCode));
         }
 
-        logger.LogError("Failed to initiate change email address for user {UserId}. StatusCode: {StatusCode}", this.User.GetUserId(), response.StatusCode);
+        logger.LogError(
+            "Failed to initiate change email address for user {UserId}. StatusCode: {StatusCode}",
+            this.User.GetUserId(),
+            response.StatusCode);
         return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
     }
 
@@ -138,7 +163,7 @@ public sealed class ChangeEmailController(
         VerificationCodeViewModel viewModel,
         CancellationToken cancellationToken)
     {
-        return this.ExecutePostVerificationCode(this.User.GetUserId(), viewModel, cancellationToken);
+        return this.ConfirmEmailChangeAsync(this.User.GetUserId(), viewModel, cancellationToken);
     }
 
     [AllowAnonymous]
@@ -149,10 +174,13 @@ public sealed class ChangeEmailController(
         VerificationCodeViewModel viewModel,
         CancellationToken cancellationToken)
     {
-        return await this.ExecutePostVerificationCode(userId, viewModel, cancellationToken);
+        return await this.ConfirmEmailChangeAsync(userId, viewModel, cancellationToken);
     }
 
-    public async Task<IActionResult> ExecutePostVerificationCode(Guid userId, VerificationCodeViewModel viewModel, CancellationToken cancellationToken)
+    private async Task<IActionResult> ConfirmEmailChangeAsync(
+        Guid userId,
+        VerificationCodeViewModel viewModel,
+        CancellationToken cancellationToken)
     {
         var validationResult = await viewModel.ValidateAsync<VerificationCodeViewModelValidator, VerificationCodeViewModel>();
         if (!validationResult.IsValid) {
@@ -164,7 +192,21 @@ public sealed class ChangeEmailController(
             VerificationCode = viewModel.VerificationCodeInput!,
         };
 
-        var response = await usersApiClient.ConfirmChangeEmailAddress(userId, request, cancellationToken);
+        try {
+            var response = await usersApiClient.ConfirmChangeEmailAddress(userId, request, cancellationToken);
+            return await this.HandleConfirmationResponseAsync(response, userId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) {
+            logger.LogError(ex, "Failed to confirm change email address for user {UserId}.", userId);
+            return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
+        }
+    }
+
+    private async Task<IActionResult> HandleConfirmationResponseAsync(
+        Refit.IApiResponse<ConfirmChangeEmailAddressResponse> response,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
         if (response.IsSuccessStatusCode) {
             if (response.Content?.HasWarning(ChangeEmailWarnings.EntraMfaSyncFailed) == true) {
                 logger.LogError("Partially failed to change email address for user {UserId}: Entra MFA sync failed.", userId);
@@ -176,15 +218,14 @@ public sealed class ChangeEmailController(
 
         if (response.StatusCode == HttpStatusCode.BadRequest) {
             if (await response.IsProblemType(ChangeEmailErrors.NoPendingRequest.Code)) {
-                // add message to view model and return view otherwise
-                // we're now leaking that no code was found
+                // Keep API details private on this anonymous verification route.
                 this.ModelState.AddModelError(
-                    nameof(viewModel.VerificationCodeInput),
+                    nameof(VerificationCodeViewModel.VerificationCodeInput),
                     "The verification code you entered is incorrect. Please check and try again.");
 
                 this.TempData[VerificationCodeViewModel.HideResendVerificationTempDataKey] = true;
 
-                await this.RenderVerificationCodeViewAsync(userId, cancellationToken);
+                return await this.RenderVerificationCodeViewAsync(userId, cancellationToken);
             }
 
             await response.TryAddProblemDetailsToModelStateAsync(
@@ -223,7 +264,14 @@ public sealed class ChangeEmailController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> PostCancel(CancellationToken cancellationToken)
     {
-        var response = await usersApiClient.CancelChangeEmailAddress(this.User.GetUserId(), cancellationToken);
+        Refit.IApiResponse response;
+        try {
+            response = await usersApiClient.CancelChangeEmailAddress(this.User.GetUserId(), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) {
+            logger.LogError(ex, "Failed to cancel change email for user {UserId}.", this.User.GetUserId());
+            return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
+        }
         if (!response.IsSuccessStatusCode) {
             logger.LogError(
                 "Failed to cancel change email for user {UserId}. StatusCode: {StatusCode}",
@@ -242,34 +290,35 @@ public sealed class ChangeEmailController(
 
     private async Task<IActionResult> RenderVerificationCodeViewAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var pendingChange = await this.GetPendingChangeEmailAddress(userId, cancellationToken);
+        Refit.IApiResponse<GetPendingChangeEmailResponse> response;
+        try {
+            response = await usersApiClient.GetPendingChangeEmail(userId, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) {
+            logger.LogError(ex, "Failed to retrieve pending change email for user {UserId}.", userId);
+            return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
+        }
 
-        if (pendingChange is null) {
+        if (response.StatusCode == HttpStatusCode.NotFound) {
+            var emailAddress = this.TempData
+                .Peek(VerificationCodeViewModel.NewEmailAddressTempDataKey)?.ToString() ?? string.Empty;
             return this.View("VerificationCode", new VerificationCodeViewModel {
                 UserId = userId,
-                NewEmailAddress = this.TempData.Peek("NewEmail")?.ToString() ?? string.Empty
+                NewEmailAddress = emailAddress,
             });
+        }
+
+        if (!response.IsSuccessStatusCode || response.Content is null) {
+            logger.LogError("Failed to retrieve pending change email for user {UserId}. StatusCode: {StatusCode}",
+                userId, response.StatusCode);
+            return this.ErrorView(ProfileErrorPresets.EmailUpdateFailed(this.Url));
         }
 
         this.ModelState.SetModelValue(nameof(VerificationCodeViewModel.VerificationCodeInput), null, "");
 
         return this.View("VerificationCode", new VerificationCodeViewModel {
             UserId = userId,
-            NewEmailAddress = pendingChange.NewEmailAddress,
+            NewEmailAddress = response.Content.NewEmailAddress,
         });
-    }
-
-    private async Task<GetPendingChangeEmailResponse?> GetPendingChangeEmailAddress(Guid userId, CancellationToken cancellationToken)
-    {
-        var response = await usersApiClient.GetPendingChangeEmail(userId, cancellationToken);
-        if (response.IsSuccessStatusCode) {
-            return response.Content;
-        }
-
-        if (response.StatusCode != HttpStatusCode.NotFound) {
-            logger.LogWarning("Unexpected status code {StatusCode} when retrieving pending change email for user {UserId}", response.StatusCode, userId);
-        }
-
-        return null;
     }
 }
