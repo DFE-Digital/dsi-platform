@@ -104,54 +104,6 @@ module "app_configuration_private_endpoint" {
   tags                = local.tags
 }
 
-# ---- RBAC for the apps' identities (all read or send/receive only) --------------------
-# Gated by var.enable_role_assignments. Off = the SPN cannot write role assignments yet: nothing below
-# is planned, everything else still deploys, and output.pending_role_assignments lists what an admin
-# (or the next run with the switch on) must grant before the apps can read Key Vault, App Configuration
-# or Service Bus.
-
-module "kv_secrets_user" {
-  source   = "../modules/role_assignment"
-  for_each = { for k, a in var.apps : k => a if a.key_vault_access && var.enable_role_assignments }
-
-  scope                = module.key_vault.id
-  role_definition_name = "Key Vault Secrets User"
-  principal_id         = module.identity[each.key].principal_id
-  description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
-}
-
-module "app_configuration_reader" {
-  source   = "../modules/role_assignment"
-  for_each = { for k, a in var.apps : k => a if a.app_configuration_access && var.enable_role_assignments }
-
-  scope                = module.app_configuration.id
-  role_definition_name = "App Configuration Data Reader"
-  principal_id         = module.identity[each.key].principal_id
-  description          = "${module.app_naming[each.key].app_service} reads App Configuration"
-}
-
-# module "service_bus_role" {
-#   source   = "../modules/role_assignment"
-#   for_each = var.enable_role_assignments ? local.service_bus_assignments : {}
-
-#   scope                = each.value.scope
-#   role_definition_name = each.value.role
-#   principal_id         = module.identity[each.value.app].principal_id
-#   description          = "${module.app_naming[each.value.app].app_service}: ${each.value.role}"
-# }
-
-# Data-plane RBAC takes a minute or two to apply; wait so the apps can read on first start.
-# Skipped with the switch off: there is nothing to wait for.
-resource "time_sleep" "rbac_propagation" {
-  count           = var.enable_role_assignments ? 1 : 0
-  create_duration = var.rbac_propagation_wait
-
-  depends_on = [
-    module.kv_secrets_user,
-    module.key_vault_private_endpoint,
-  ]
-}
-
 # ---- App Service ---------------------------------------------------------------------
 
 module "app_service_plan" {
@@ -163,17 +115,6 @@ module "app_service_plan" {
   sku_name            = var.app_service_plan_sku
   tags                = local.tags
 }
-
-module "acr_pull" {
-  source   = "../modules/role_assignment"
-  for_each = { for k, a in var.apps : k => a if var.enable_role_assignments }
-
-  scope                = data.azurerm_container_registry.this.id
-  role_definition_name = "AcrPull"
-  principal_id         = module.identity[each.key].principal_id
-  description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
-}
-
 module "web_app" {
   source   = "../modules/linux_web_app"
   for_each = var.apps
@@ -189,6 +130,12 @@ module "web_app" {
   health_check_path         = each.value.health_check_path
   app_settings              = null
   tags                      = local.tags
+
+  docker_registry_url = each.key == "internal_api" ? "https://${data.azurerm_container_registry.this.login_server}" : null
+
+  docker_image_name = each.key == "internal_api" ? var.internal_api_image_name : null
+
+  container_image_tag = each.key == "internal_api" ? var.image_tag : null
 
   # The private endpoints are listed too, so the apps still wait for them when the switch is off
   # (time_sleep has no instance then).

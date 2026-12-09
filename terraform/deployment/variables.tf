@@ -230,3 +230,27 @@ variable "app_configuration_name" {
   description = "Name of the App Configuration store"
   type        = string
 }
+variable "docker_registry_url" {
+  type    = string
+  default = null
+}
+
+variable "docker_image_name" {
+  type    = string
+  default = null
+}
+
+variable "container_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "internal_api_image_name" {
+  type    = string
+  default = "internal-api"
+}
