@@ -64,11 +64,29 @@ public sealed class HealthCheckEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Readiness_WhenAuditUnavailable_Returns200WithDegradedStatus()
+    {
+        this.factory.AuditAvailable = false;
+        using var client = this.CreateClient();
+
+        using var response = await client.GetAsync("/v2/healthcheck");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("Degraded", body.RootElement.GetProperty("status").GetString());
+        var auditCheck = body.RootElement.GetProperty("checks").EnumerateArray()
+            .Single(c => c.GetProperty("name").GetString()!.StartsWith("servicebus-audit-", StringComparison.Ordinal));
+        Assert.Equal("Degraded", auditCheck.GetProperty("status").GetString());
+        Assert.Equal(1, this.factory.AuditHealthCheckCalls);
+    }
+
+    [Fact]
     public async Task Ping_WhenDependenciesUnhealthy_Returns200WithoutCallingDependencies()
     {
         using var client = this.CreateClient();
         await this.factory.StopRedisAsync();
         this.factory.InternalApiPingStatusCode = HttpStatusCode.ServiceUnavailable;
+        this.factory.AuditAvailable = false;
 
         using var response = await client.GetAsync("/v2/healthcheck/ping");
         string body = await response.Content.ReadAsStringAsync();
@@ -77,6 +95,8 @@ public sealed class HealthCheckEndpointTests : IAsyncLifetime
         Assert.Contains("\"name\":\"self\"", body);
         Assert.DoesNotContain("internal-api", body);
         Assert.DoesNotContain("redis", body);
+        Assert.DoesNotContain("servicebus-audit-", body);
+        Assert.Equal(0, this.factory.AuditHealthCheckCalls);
         Assert.Empty(this.factory.InternalApiRequestPaths);
     }
 }

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Dfe.SignIn.Gateways.EntityFramework.Configuration;
 
@@ -136,5 +137,15 @@ public static class EntityFrameworkExtensions
                 options.AddInterceptors(commandInterceptor);
             }
         });
+
+        // "ready" matches HealthCheckExtensions.ReadyTag in Dfe.SignIn.WebFramework.
+        services.AddHealthChecks().AddDbContextCheck<TDbContext>(
+            name: $"sql-{typeof(TDbContext).Name}",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["ready", "database"]
+        );
+        services.Configure<HealthCheckServiceOptions>(options =>
+            options.Registrations.Single(registration => registration.Name == $"sql-{typeof(TDbContext).Name}")
+                .Timeout = TimeSpan.FromSeconds(5));
     }
 }

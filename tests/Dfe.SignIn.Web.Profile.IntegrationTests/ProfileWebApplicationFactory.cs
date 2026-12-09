@@ -4,12 +4,13 @@ using Dfe.SignIn.Web.Profile.HealthChecks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Testcontainers.Redis;
 
 namespace Dfe.SignIn.Web.Profile.IntegrationTests;
 
 /// <summary>
-/// Hosts Profile with a Redis container and a stubbed InternalApi HTTP handler.
+/// Hosts Profile with a Redis container, a stubbed InternalApi HTTP handler and a stubbed audit check.
 /// </summary>
 internal sealed class ProfileWebApplicationFactory : EnvironmentConfiguredWebApplicationFactory<Program>
 {
@@ -35,6 +36,10 @@ internal sealed class ProfileWebApplicationFactory : EnvironmentConfiguredWebApp
 
     public HttpStatusCode InternalApiPingStatusCode { get; set; } = HttpStatusCode.OK;
 
+    public bool AuditAvailable { get; set; } = true;
+
+    public int AuditHealthCheckCalls { get; private set; }
+
     public List<string> InternalApiRequestPaths { get; } = [];
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -44,7 +49,22 @@ internal sealed class ProfileWebApplicationFactory : EnvironmentConfiguredWebApp
         builder.ConfigureTestServices(services => {
             services.AddHttpClient(InternalApiHealthCheck.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(this));
+            services.PostConfigure<HealthCheckServiceOptions>(options => {
+                var auditCheck = options.Registrations.Single(r => r.Name.StartsWith("servicebus-audit-", StringComparison.Ordinal));
+                auditCheck.Factory = _ => new StubAuditHealthCheck(this);
+            });
         });
+    }
+
+    private sealed class StubAuditHealthCheck(ProfileWebApplicationFactory factory) : IHealthCheck
+    {
+        public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            factory.AuditHealthCheckCalls++;
+            return Task.FromResult(factory.AuditAvailable
+                ? HealthCheckResult.Healthy()
+                : new HealthCheckResult(context.Registration.FailureStatus));
+        }
     }
 
     private sealed class StubHandler(ProfileWebApplicationFactory factory) : HttpMessageHandler

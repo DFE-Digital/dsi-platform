@@ -4,6 +4,8 @@ using Dfe.SignIn.Core.Interfaces.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace Dfe.SignIn.Gateways.ServiceBus.UnitTests;
@@ -74,5 +76,37 @@ public sealed class DsiAuditingExtensionsTests
 
         Assert.IsTrue(services.Any(d => d.ServiceType == typeof(IAuditContextBuilder)));
         Assert.IsTrue(services.Any(d => d.ServiceType == typeof(IAuditWriter)));
+    }
+
+    [TestMethod]
+    [DataRow("Local", false)]
+    [DataRow("Production", true)]
+    public void AddDsiAuditing_RegistersDegradedAuditCheck_OnlyWhenUsingServiceBus(
+        string environmentName, bool expectsCheck)
+    {
+        var services = new ServiceCollection();
+        var environment = new Mock<IHostEnvironment>();
+        environment.Setup(e => e.EnvironmentName).Returns(environmentName);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([
+                new("ServiceBus:Namespace", "example.servicebus.windows.net"),
+                new("ServiceBus:AuditTopic:TopicName", "audit-topic"),
+            ])
+            .Build();
+
+        services.AddDsiAuditing(configuration, new Mock<TokenCredential>().Object, environment.Object);
+
+        using var provider = services.BuildServiceProvider();
+        var registrations = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        if (!expectsCheck) {
+            Assert.AreEqual(0, registrations.Count);
+            return;
+        }
+
+        var registration = Assert.ContainsSingle(registrations);
+        Assert.AreEqual("servicebus-audit-audit-topic", registration.Name);
+        Assert.AreEqual(HealthStatus.Degraded, registration.FailureStatus);
+        Assert.AreEqual(TimeSpan.FromSeconds(5), registration.Timeout);
+        CollectionAssert.AreEquivalent(new[] { "ready", "messaging" }, registration.Tags.ToArray());
     }
 }

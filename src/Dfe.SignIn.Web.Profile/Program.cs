@@ -94,10 +94,7 @@ builder.Services
     .AddUsersApiClient(tokenCredential)
     .AddInternalApiHealthCheck();
 
-builder.Services.AddHealthChecks().AddCheck(
-    "self",
-    () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(),
-    tags: [Dfe.SignIn.WebFramework.Configuration.HealthCheckExtensions.LiveTag]);
+builder.Services.AddPlatformHealthChecks();
 
 // Local-only overrides
 // Allow self-signed IdP certificates on the OIDC backchannel in Local only.

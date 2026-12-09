@@ -26,6 +26,28 @@ public static class HealthCheckExtensions
     public const string ReadyTag = "ready";
 
     /// <summary>
+    /// Registers health checks along with the 'self' check that is executed by the
+    /// liveness endpoint.
+    /// </summary>
+    /// <param name="services">The services collection.</param>
+    /// <returns>
+    ///   <para>The health checks builder for registering further checks.</para>
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///   <para>If <paramref name="services"/> is null.</para>
+    /// </exception>
+    public static IHealthChecksBuilder AddPlatformHealthChecks(this IServiceCollection services)
+    {
+        ExceptionHelpers.ThrowIfArgumentNull(services, nameof(services));
+
+        return services.AddHealthChecks().AddCheck(
+            "self",
+            () => HealthCheckResult.Healthy(),
+            tags: [LiveTag]
+        );
+    }
+
+    /// <summary>
     /// Expose the healthcheck via an endpoint.
     /// </summary>
     /// <remarks>

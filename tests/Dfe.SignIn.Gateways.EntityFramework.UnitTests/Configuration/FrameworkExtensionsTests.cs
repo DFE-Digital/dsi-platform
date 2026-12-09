@@ -92,6 +92,29 @@ public sealed class EntityFrameworkExtensionsTests
     }
 
     [TestMethod]
+    public void AddEntityFrameworkServices_RegistersReadyHealthCheckPerDatabase()
+    {
+        var services = new ServiceCollection();
+
+        services.AddEntityFrameworkServices(
+            this.configMock,
+            addDirectories: true,
+            addOrganisations: true,
+            addAudit: false);
+
+        using var provider = services.BuildServiceProvider();
+        var registrations = provider
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckServiceOptions>>()
+            .Value.Registrations;
+
+        CollectionAssert.AreEquivalent(
+            new[] { "sql-DbDirectoriesContext", "sql-DbOrganisationsContext" },
+            registrations.Select(r => r.Name).ToList());
+        Assert.IsTrue(registrations.All(r => r.Tags.Contains("ready")));
+        Assert.IsTrue(registrations.All(r => r.Timeout == TimeSpan.FromSeconds(5)));
+    }
+
+    [TestMethod]
     public void AddEntityFrameworkServices_RegistersExpectedServices()
     {
         var services = new ServiceCollection();

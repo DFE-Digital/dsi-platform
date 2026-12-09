@@ -18,7 +18,7 @@ using FluentValidation;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults();
+builder.AddServiceDefaults(["/v2/healthcheck"]);
 
 PasswordChecker.Initialize();
 
@@ -47,7 +47,7 @@ builder.Services
     .AddOptionsWithValidation<NotificationSettings>();
 
 builder.Services.AddSwagger();
-builder.Services.AddHealthChecks();
+builder.Services.AddPlatformHealthChecks();
 builder.Services
     .AddGlobalExceptionHandler()
     .AddInternalApiAuthentication(builder.Configuration, builder.Environment);

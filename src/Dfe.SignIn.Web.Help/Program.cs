@@ -60,7 +60,7 @@ builder.Services
 // Add services to the container.
 builder.Services.AddControllersWithViews().AddDsiMvcExtensions();
 builder.Services.ConfigureDsiAntiforgeryCookie();
-builder.Services.AddHealthChecks();
+builder.Services.AddPlatformHealthChecks();
 
 builder.Services
     .ConfigureDfeSignInJsonSerializerOptions()
