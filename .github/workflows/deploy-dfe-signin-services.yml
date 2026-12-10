@@ -242,6 +242,13 @@ jobs:
           backend: ${{ env.STATE_BACKEND }}
           working-directory: ${{ env.WORKING_DIR }}
 
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       - name: Test Key Vault RBAC Assignment
         shell: bash
         continue-on-error: true
