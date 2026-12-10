@@ -111,6 +111,18 @@ resource "azurerm_key_vault" "rbac_test" {
 #     azurerm_key_vault.rbac_test
 #   ]
 # }
+resource "azurerm_role_assignment" "uami_kv_test" {
+  scope                = azurerm_key_vault.rbac_test.id
+  role_definition_name = "Key Vault Secrets User"
+
+  principal_id   = module.identity["internal_api"].principal_id
+  principal_type = "ServicePrincipal"
+
+  depends_on = [
+    azurerm_key_vault.rbac_test
+  ]
+}
+
 
 resource "azurerm_role_assignment" "kv_admin_test" {
   scope                = azurerm_key_vault.rbac_test.id
