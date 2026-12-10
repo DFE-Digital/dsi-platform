@@ -112,6 +112,18 @@ resource "azurerm_key_vault" "rbac_test" {
 #   ]
 # }
 
+resource "azurerm_role_assignment" "kv_admin_test" {
+  scope                = azurerm_key_vault.rbac_test.id
+  role_definition_name = "Key Vault Administrator"
+
+  principal_id   = "e4acec62-9bd9-4f8f-948b-f69cb7e34025"
+  principal_type = "ServicePrincipal"
+
+  depends_on = [
+    azurerm_key_vault.rbac_test
+  ]
+}
+
 # ---- App Configuration --------------------------------------------------------------
 
 module "app_configuration" {

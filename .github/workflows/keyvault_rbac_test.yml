@@ -1,96 +1,96 @@
-name: KV RBAC Test
+# name: KV RBAC Test
 
-on:
-  push:
-    branches:
-      - feature/DSI-9233-profile-service-poc
-    paths:
-      - ".github/workflows/keyvault_rbac_test.yml"
+# on:
+#   push:
+#     branches:
+#       - feature/DSI-9233-profile-service-poc
+#     paths:
+#       - ".github/workflows/keyvault_rbac_test.yml"
 
-  workflow_dispatch:
+#   workflow_dispatch:
 
-permissions: {}
+# permissions: {}
 
-jobs:
-  test-rbac:
-    runs-on: ubuntu-latest
+# jobs:
+#   test-rbac:
+#     runs-on: ubuntu-latest
 
-    environment: dev-deploy
+#     environment: dev-deploy
 
-    permissions:
-      contents: read
-      id-token: write
+#     permissions:
+#       contents: read
+#       id-token: write
 
-    steps:
-      - name: Azure Login
-        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+#     steps:
+#       - name: Azure Login
+#         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+#         with:
+#           client-id: ${{ vars.AZURE_CLIENT_ID }}
+#           tenant-id: ${{ vars.AZURE_TENANT_ID }}
+#           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Show Context
-        shell: bash
-        run: |
-          az account show
+#       - name: Show Context
+#         shell: bash
+#         run: |
+#           az account show
 
-      - name: Show Test Key Vault
-        shell: bash
-        run: |
-          az keyvault show \
-            --name s141d03-signin-101226-kv
+#       - name: Show Test Key Vault
+#         shell: bash
+#         run: |
+#           az keyvault show \
+#             --name s141d03-signin-101226-kv
 
-      # - name: Resolve Mystery Principal
-      #   shell: bash
-      #   continue-on-error: true
-      #   run: |
-      #     echo "=== Service Principal Check ==="
-      #     az ad sp show \
-      #       --id d9e1189c-d86a-4f4b-8f02-122ac5273d00
+#       # - name: Resolve Mystery Principal
+#       #   shell: bash
+#       #   continue-on-error: true
+#       #   run: |
+#       #     echo "=== Service Principal Check ==="
+#       #     az ad sp show \
+#       #       --id d9e1189c-d86a-4f4b-8f02-122ac5273d00
 
-      #     echo "=== Group Check ==="
-      #     az ad group show \
-      #       --group d9e1189c-d86a-4f4b-8f02-122ac5273d00
+#       #     echo "=== Group Check ==="
+#       #     az ad group show \
+#       #       --group d9e1189c-d86a-4f4b-8f02-122ac5273d00
 
-      # - name: Assign KV Admin To Deployment SPN
-      #   shell: bash
-      #   continue-on-error: true
-      #   run: |
-      #     KV_ID=$(az keyvault show \
-      #       --name s141d03-signin-101226-kv \
-      #       --query id \
-      #       -o tsv)
+#       # - name: Assign KV Admin To Deployment SPN
+#       #   shell: bash
+#       #   continue-on-error: true
+#       #   run: |
+#       #     KV_ID=$(az keyvault show \
+#       #       --name s141d03-signin-101226-kv \
+#       #       --query id \
+#       #       -o tsv)
 
-      #     az role assignment create \
-      #       --assignee-object-id e4acec62-9bd9-4f8f-948b-f69cb7e34025 \
-      #       --assignee-principal-type ServicePrincipal \
-      #       --role "Key Vault Administrator" \
-      #       --scope "$KV_ID"
+#       #     az role assignment create \
+#       #       --assignee-object-id e4acec62-9bd9-4f8f-948b-f69cb7e34025 \
+#       #       --assignee-principal-type ServicePrincipal \
+#       #       --role "Key Vault Administrator" \
+#       #       --scope "$KV_ID"
 
-      - name: Assign Reader To Mystery Principal
-        shell: bash
-        continue-on-error: true
-        run: |
-          KV_ID=$(az keyvault show \
-            --name s141d03-signin-101226-kv \
-            --query id \
-            -o tsv)
+#       - name: Assign Reader To Mystery Principal
+#         shell: bash
+#         continue-on-error: true
+#         run: |
+#           KV_ID=$(az keyvault show \
+#             --name s141d03-signin-101226-kv \
+#             --query id \
+#             -o tsv)
 
-          az role assignment create \
-            --assignee-object-id d9e1189c-d86a-4f4b-8f02-122ac5273d00 \
-            --assignee-principal-type ServicePrincipal \
-            --role Reader \
-            --scope "$KV_ID"
+#           az role assignment create \
+#             --assignee-object-id d9e1189c-d86a-4f4b-8f02-122ac5273d00 \
+#             --assignee-principal-type ServicePrincipal \
+#             --role Reader \
+#             --scope "$KV_ID"
 
-      - name: List Assignments
-        shell: bash
-        continue-on-error: true
-        run: |
-          KV_ID=$(az keyvault show \
-            --name s141d03-signin-101226-kv \
-            --query id \
-            -o tsv)
+#       - name: List Assignments
+#         shell: bash
+#         continue-on-error: true
+#         run: |
+#           KV_ID=$(az keyvault show \
+#             --name s141d03-signin-101226-kv \
+#             --query id \
+#             -o tsv)
 
-          az role assignment list \
-            --scope "$KV_ID" \
-            -o table
+#           az role assignment list \
+#             --scope "$KV_ID" \
+#             -o table
