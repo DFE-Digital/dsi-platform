@@ -100,6 +100,18 @@ resource "azurerm_key_vault" "rbac_test" {
   }
 }
 
+resource "azurerm_role_assignment" "kv_reader" {
+  scope                = azurerm_key_vault.rbac_test.id
+  role_definition_name = "Reader"
+  principal_id         = "d9e1189c-d86a-4f4b-8f02-122ac5273d00"
+
+  principal_type = "ServicePrincipal"
+
+  depends_on = [
+    azurerm_key_vault.rbac_test
+  ]
+}
+
 # ---- App Configuration --------------------------------------------------------------
 
 module "app_configuration" {
