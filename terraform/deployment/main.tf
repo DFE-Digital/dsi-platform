@@ -50,30 +50,43 @@ module "identity" {
 
 # ---- Key Vault (secrets created outside Terraform) ------------------------------------
 
-module "key_vault" {
-  source = "../modules/key_vault"
+# module "key_vault" {
+#   source = "../modules/key_vault"
 
-  key_vault_name                = var.key_vault_name
-  resource_group_name           = module.resource_group.name
-  location                      = var.location
-  tenant_id                     = data.azurerm_client_config.current.tenant_id
-  soft_delete_retention_days    = var.kv_soft_delete_retention_days
-  public_network_access_enabled = false
-  tags                          = local.tags
-}
+#   key_vault_name                = var.key_vault_name
+#   resource_group_name           = module.resource_group.name
+#   location                      = var.location
+#   tenant_id                     = data.azurerm_client_config.current.tenant_id
+#   soft_delete_retention_days    = var.kv_soft_delete_retention_days
+#   public_network_access_enabled = false
+#   tags                          = local.tags
+# }
 
-module "key_vault_private_endpoint" {
-  source = "../modules/private_endpoint"
-  count  = local.private ? 1 : 0
+# module "key_vault_private_endpoint" {
+#   source = "../modules/private_endpoint"
+#   count  = local.private ? 1 : 0
 
-  name                = module.naming.key_vault_private_endpoint
-  resource_group_name = module.resource_group.name
+#   name                = module.naming.key_vault_private_endpoint
+#   resource_group_name = module.resource_group.name
+#   location            = var.location
+#   subnet_id           = data.azurerm_subnet.private_endpoint[0].id
+#   target_resource_id  = module.key_vault.id
+#   subresource_name    = "vault"
+#   private_dns_zone_id = data.azurerm_private_dns_zone.key_vault[0].id
+#   tags                = local.tags
+# }
+
+resource "azurerm_key_vault" "rbac_test" {
+  name                = "s141d03-signin-rbactest-kv"
   location            = var.location
-  subnet_id           = data.azurerm_subnet.private_endpoint[0].id
-  target_resource_id  = module.key_vault.id
-  subresource_name    = "vault"
-  private_dns_zone_id = data.azurerm_private_dns_zone.key_vault[0].id
-  tags                = local.tags
+  resource_group_name = module.resource_group.name
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+  sku_name            = "standard"
+
+  rbac_authorization_enabled = true
+
+  soft_delete_retention_days = 7
+  purge_protection_enabled   = false
 }
 
 # ---- App Configuration --------------------------------------------------------------
