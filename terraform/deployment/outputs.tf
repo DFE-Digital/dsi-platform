@@ -6,9 +6,9 @@ output "resource_group_name" {
 #   value = module.key_vault.name
 # }
 
-output "key_vault_uri" {
-  value = module.key_vault.vault_uri
-}
+# output "key_vault_uri" {
+#   value = module.key_vault.vault_uri
+# }
 
 # output "app_configuration_endpoint" {
 #   value = module.app_configuration.endpoint

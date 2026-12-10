@@ -53,10 +53,10 @@ resource "time_sleep" "rbac_propagation" {
   count           = var.enable_role_assignments ? 1 : 0
   create_duration = var.rbac_propagation_wait
 
-  depends_on = [
-    # module.kv_secrets_user,
-    module.key_vault_private_endpoint,
-  ]
+  #   depends_on = [
+  # module.kv_secrets_user,
+  #     module.key_vault_private_endpoint,
+  #   ]
 }
 
 module "acr_pull" {
