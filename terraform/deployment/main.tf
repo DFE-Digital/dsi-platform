@@ -76,66 +76,6 @@ module "identity" {
 #   tags                = local.tags
 # }
 
-resource "azurerm_key_vault" "rbac_test" {
-  name                = "s141d03-signin-101226-kv"
-  location            = var.location
-  resource_group_name = module.resource_group.name
-  tenant_id           = data.azurerm_client_config.current.tenant_id
-  sku_name            = "standard"
-
-  rbac_authorization_enabled = true
-
-  enabled_for_deployment          = false
-  enabled_for_disk_encryption     = false
-  enabled_for_template_deployment = false
-
-  soft_delete_retention_days = 7
-  purge_protection_enabled   = true
-
-  public_network_access_enabled = false
-
-  network_acls {
-    default_action = "Deny"
-    bypass         = "AzureServices"
-  }
-}
-
-# resource "azurerm_role_assignment" "kv_reader" {
-#   scope                = azurerm_key_vault.rbac_test.id
-#   role_definition_name = "Reader"
-#   principal_id         = "d9e1189c-d86a-4f4b-8f02-122ac5273d00"
-
-#   principal_type = "ServicePrincipal"
-
-#   depends_on = [
-#     azurerm_key_vault.rbac_test
-#   ]
-# }
-resource "azurerm_role_assignment" "uami_kv_test" {
-  scope                = azurerm_key_vault.rbac_test.id
-  role_definition_name = "Key Vault Secrets User"
-
-  principal_id   = module.identity["internal_api"].principal_id
-  principal_type = "ServicePrincipal"
-
-  depends_on = [
-    azurerm_key_vault.rbac_test
-  ]
-}
-
-
-resource "azurerm_role_assignment" "kv_admin_test" {
-  scope                = azurerm_key_vault.rbac_test.id
-  role_definition_name = "Key Vault Administrator"
-
-  principal_id   = "e4acec62-9bd9-4f8f-948b-f69cb7e34025"
-  principal_type = "ServicePrincipal"
-
-  depends_on = [
-    azurerm_key_vault.rbac_test
-  ]
-}
-
 # ---- App Configuration --------------------------------------------------------------
 
 module "app_configuration" {
