@@ -154,6 +154,6 @@ module "web_app" {
   # (time_sleep has no instance then).
   depends_on = [
     time_sleep.rbac_propagation,
-    module.key_vault_private_endpoint,
+    # module.key_vault_private_endpoint,
   ]
 }
