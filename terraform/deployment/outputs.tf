@@ -2,9 +2,9 @@ output "resource_group_name" {
   value = module.resource_group.name
 }
 
-output "key_vault_name" {
-  value = module.key_vault.name
-}
+# output "key_vault_name" {
+#   value = module.key_vault.name
+# }
 
 output "key_vault_uri" {
   value = module.key_vault.vault_uri
@@ -35,7 +35,7 @@ output "role_assignments_enabled" {
 #   value       = { for k, v in local.service_bus_assignments : k => v.scope if var.enable_role_assignments }
 # }
 
-output "pending_role_assignments" {
-  description = "Roles NOT granted because enable_role_assignments is false: app, role, scope and the identity's principal id. Empty when the switch is on."
-  value       = [for r in local.required_role_assignments : r if !var.enable_role_assignments]
-}
+# output "pending_role_assignments" {
+#   description = "Roles NOT granted because enable_role_assignments is false: app, role, scope and the identity's principal id. Empty when the switch is on."
+#   value       = [for r in local.required_role_assignments : r if !var.enable_role_assignments]
+# }

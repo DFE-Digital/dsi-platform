@@ -77,7 +77,7 @@ module "identity" {
 # }
 
 resource "azurerm_key_vault" "rbac_test" {
-  name                = "s141d03-signin-rbactest-kv"
+  name                = "s141d03-signin-101226-kv"
   location            = var.location
   resource_group_name = module.resource_group.name
   tenant_id           = data.azurerm_client_config.current.tenant_id

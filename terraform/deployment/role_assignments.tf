@@ -14,18 +14,18 @@
 #   description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
 # }
 
-resource "azurerm_key_vault_access_policy" "internal_api" {
-  key_vault_id = module.key_vault.id
+# resource "azurerm_key_vault_access_policy" "internal_api" {
+#   key_vault_id = module.key_vault.id
 
-  tenant_id = data.azurerm_client_config.current.tenant_id
+#   tenant_id = data.azurerm_client_config.current.tenant_id
 
-  object_id = module.identity["internal_api"].principal_id
+#   object_id = module.identity["internal_api"].principal_id
 
-  secret_permissions = [
-    "Get",
-    "List"
-  ]
-}
+#   secret_permissions = [
+#     "Get",
+#     "List"
+#   ]
+# }
 
 module "app_configuration_reader" {
   source   = "../modules/role_assignment"
