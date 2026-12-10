@@ -38,8 +38,5 @@ resource "azurerm_key_vault" "this" {
       condition     = length(var.key_vault_name) >= 3 && length(var.key_vault_name) <= 24
       error_message = "Key Vault names must be 3-24 characters. Shorten app_short_name (6 max in West Europe; North Europe adds -neu)."
     }
-    ignore_changes = [
-      value
-    ]
   }
 }

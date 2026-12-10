@@ -23,8 +23,5 @@ resource "azurerm_app_configuration" "this" {
       condition     = length(var.app_configuration_name) >= 5 && length(var.app_configuration_name) <= 50
       error_message = "App Configuration names must be 5-50 characters."
     }
-    ignore_changes = [
-      value
-    ]
   }
 }
