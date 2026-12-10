@@ -241,3 +241,23 @@ jobs:
           mode: save
           backend: ${{ env.STATE_BACKEND }}
           working-directory: ${{ env.WORKING_DIR }}
+
+      - name: Test Key Vault RBAC Assignment
+        shell: bash
+        continue-on-error: true
+        run: |
+          KV_ID=$(az keyvault show \
+            --name s141d03-signin-091226-kv \
+            --query id \
+            -o tsv)
+
+          az role assignment create \
+            --assignee-object-id e4acec62-9bd9-4f8f-948b-f69cb7e34025 \
+            --role "Key Vault Administrator" \
+            --scope "$KV_ID"
+
+          az role assignment list \
+            --scope "$KV_ID" \
+            --assignee-object-id e4acec62-9bd9-4f8f-948b-f69cb7e34025 \
+            -o table
+
