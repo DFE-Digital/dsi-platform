@@ -37,9 +37,9 @@ locals {
 
   # Every role the apps need, in one list. Created by the modules below when var.enable_role_assignments is
   # true; otherwise shown in output.pending_role_assignments so they can be granted by hand.
-  # required_role_assignments = concat(
-  #   [for k, a in var.apps : {
-  #     app = k, role = "Key Vault Secrets User", scope = module.key_vault.id, principal_id = module.identity[k].principal_id
-  #   } if a.key_vault_access],
-  # )
+  required_role_assignments = concat(
+    [for k, a in var.apps : {
+      app = k, role = "Key Vault Secrets User", scope = module.key_vault.id, principal_id = module.identity[k].principal_id
+    } if a.key_vault_access],
+  )
 }
