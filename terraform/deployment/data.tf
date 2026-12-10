@@ -48,3 +48,8 @@ data "azurerm_container_registry" "this" {
   name                = var.acr_name
   resource_group_name = var.acr_resource_group
 }
+
+data "azurerm_storage_account" "tfstate" {
+  name                = var.tfstate_storage_account_name
+  resource_group_name = var.tfstate_storage_account_resource_group
+}

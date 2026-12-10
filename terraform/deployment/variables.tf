@@ -254,3 +254,11 @@ variable "internal_api_image_name" {
   type    = string
   default = "internal-api"
 }
+
+variable "tfstate_storage_account_name" {
+  type = string
+}
+
+variable "tfstate_storage_account_resource_group" {
+  type = string
+}

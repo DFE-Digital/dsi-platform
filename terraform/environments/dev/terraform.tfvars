@@ -77,3 +77,6 @@ internal_api_image_name = "dev/internal-api"
 
 image_tag = "29235324885"
 
+tfstate_storage_account_resource_group = "s141d03-tfstate-0041226-rg"
+tfstate_storage_account_name           = "s141d03terraformstatesa"
+
