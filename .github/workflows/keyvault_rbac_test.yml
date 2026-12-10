@@ -1,6 +1,12 @@
 name: KV RBAC Test
 
 on:
+  push:
+    branches:
+      - feature/DSI-9233-profile-service-poc
+    paths:
+      - ".github/workflows/keyvault_rbac_test.yml"
+
   workflow_dispatch:
 
 permissions: {}
