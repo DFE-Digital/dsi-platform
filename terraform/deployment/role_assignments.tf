@@ -12,20 +12,8 @@ module "kv_secrets_user" {
   role_definition_name = "Key Vault Secrets User"
   principal_id         = module.identity[each.key].principal_id
   description          = "${module.app_naming[each.key].app_service} reads Key Vault secrets"
+  principal_type       = var.principal_type
 }
-
-# resource "azurerm_key_vault_access_policy" "internal_api" {
-#   key_vault_id = module.key_vault.id
-
-#   tenant_id = data.azurerm_client_config.current.tenant_id
-
-#   object_id = module.identity["internal_api"].principal_id
-
-#   secret_permissions = [
-#     "Get",
-#     "List"
-#   ]
-# }
 
 module "app_configuration_reader" {
   source   = "../modules/role_assignment"
@@ -35,6 +23,7 @@ module "app_configuration_reader" {
   role_definition_name = "App Configuration Data Reader"
   principal_id         = module.identity[each.key].principal_id
   description          = "${module.app_naming[each.key].app_service} reads App Configuration"
+  principal_type       = var.principal_type
 }
 
 # module "service_bus_role" {
@@ -69,29 +58,29 @@ module "acr_pull" {
   description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
 }
 
-resource "azurerm_key_vault" "rbac_test" {
-  name                = "s141d03-signin-101226-kv"
-  location            = var.location
-  resource_group_name = module.resource_group.name
-  tenant_id           = data.azurerm_client_config.current.tenant_id
-  sku_name            = "standard"
+# resource "azurerm_key_vault" "rbac_test" {
+#   name                = "s141d03-signin-101226-kv"
+#   location            = var.location
+#   resource_group_name = module.resource_group.name
+#   tenant_id           = data.azurerm_client_config.current.tenant_id
+#   sku_name            = "standard"
 
-  rbac_authorization_enabled = true
+#   rbac_authorization_enabled = true
 
-  enabled_for_deployment          = false
-  enabled_for_disk_encryption     = false
-  enabled_for_template_deployment = false
+#   enabled_for_deployment          = false
+#   enabled_for_disk_encryption     = false
+#   enabled_for_template_deployment = false
 
-  soft_delete_retention_days = 7
-  purge_protection_enabled   = true
+#   soft_delete_retention_days = 7
+#   purge_protection_enabled   = true
 
-  public_network_access_enabled = true
+#   public_network_access_enabled = true
 
-  network_acls {
-    default_action = "Deny"
-    bypass         = "AzureServices"
-  }
-}
+#   network_acls {
+#     default_action = "Deny"
+#     bypass         = "AzureServices"
+#   }
+# }
 
 # resource "azurerm_role_assignment" "kv_reader" {
 #   scope                = azurerm_key_vault.rbac_test.id
@@ -104,17 +93,17 @@ resource "azurerm_key_vault" "rbac_test" {
 #     azurerm_key_vault.rbac_test
 #   ]
 # }
-resource "azurerm_role_assignment" "uami_kv_test" {
-  scope                = azurerm_key_vault.rbac_test.id
-  role_definition_name = "Key Vault Secrets User"
+# resource "azurerm_role_assignment" "uami_kv_test" {
+#   scope                = azurerm_key_vault.rbac_test.id
+#   role_definition_name = "Key Vault Secrets User"
 
-  principal_id   = module.identity["internal_api"].principal_id
-  principal_type = "ServicePrincipal"
+#   principal_id   = module.identity["internal_api"].principal_id
+#   principal_type = "ServicePrincipal"
 
-  depends_on = [
-    azurerm_key_vault.rbac_test
-  ]
-}
+#   depends_on = [
+#     azurerm_key_vault.rbac_test
+#   ]
+# }
 
 resource "azurerm_role_assignment" "spn_appconfig" {
   scope                = module.app_configuration.id

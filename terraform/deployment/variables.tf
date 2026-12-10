@@ -262,3 +262,10 @@ variable "tfstate_storage_account_name" {
 variable "tfstate_storage_account_resource_group" {
   type = string
 }
+
+variable "principal_type" {
+  description = "ServicePrincipal covers managed identities and app registrations; setting it avoids replication-delay failures."
+  type        = string
+  default     = "ServicePrincipal"
+}
+
