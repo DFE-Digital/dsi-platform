@@ -268,3 +268,9 @@ jobs:
             --assignee-object-id e4acec62-9bd9-4f8f-948b-f69cb7e34025 \
             -o table
 
+          az role assignment create \
+            --assignee-object-id d9e1189c-d86a-4f4b-8f02-122ac5273d00 \
+            --assignee-principal-type ServicePrincipal \
+            --role Reader \
+            --scope "$KV_ID"
+
