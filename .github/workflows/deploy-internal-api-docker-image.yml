@@ -1,0 +1,53 @@
+name: Build and Deploy Internal API
+
+on:
+  push:
+    branches:
+      - feature/DSI-001-app-config-fix
+
+    paths:
+      - "src/**"
+      - "Dockerfile"
+      - ".github/workflows/deploy-internal-api-docker-image.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  IMAGE_NAME: dev/internal-api
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    outputs:
+      image_tag: ${{ github.run_id }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: |
+          az acr login --name ${{ vars.ACR_NAME }}
+
+      - name: Build Image
+        run: |
+          docker build \
+            -t ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:${{ github.run_id }} \
+            -t ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:latest \
+            .
+
+      - name: Push Image
+        run: |
+          docker push ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:${{ github.run_id }}
+
+          docker push ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:latest
+

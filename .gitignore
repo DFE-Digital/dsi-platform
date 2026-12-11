@@ -411,3 +411,8 @@ FodyWeavers.xsd
 
 # Graphify output
 graphify-out/
+
+
+**/.terraform/*
+*.tfstate
+*.tfstate.*
