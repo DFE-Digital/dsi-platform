@@ -1,21 +1,38 @@
 name: Build and Deploy Internal API
 
 on:
+  workflow_dispatch:
+
   push:
     branches:
-      - feature/DSI-001-app-config-fix
-
+    - feature/DSI-001-app-config-fix
     paths:
       - "src/**"
       - "Dockerfile"
       - ".github/workflows/deploy-internal-api-docker-image.yml"
 
+
 permissions:
   id-token: write
   contents: read
 
-env:
-  IMAGE_NAME: dev/internal-api
+jobs:
+  test-rbac:
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      IMAGE_NAME: dev/internal-api
+
 
 jobs:
   build:
