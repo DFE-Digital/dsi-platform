@@ -59,7 +59,7 @@ network = {
   dns_zone_resource_group_name = "TODO-dev-dns-rg"        # holds privatelink.vaultcore.azure.net and privatelink.azconfig.io
 }
 
-
+public_network_access_enabled = true # false = only private endpoints can reach Key Vault and App Configuration
 # Used for ACR Pull role assignment. The dev SPN is used for Terraform, so it needs to be able to pull the container image from the registry.
 acr_name           = "s141d03signinshdcr"
 acr_resource_group = "s141d03-cr"

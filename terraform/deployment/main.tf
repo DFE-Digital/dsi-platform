@@ -58,7 +58,7 @@ module "key_vault" {
   location                      = var.location
   tenant_id                     = data.azurerm_client_config.current.tenant_id
   soft_delete_retention_days    = var.kv_soft_delete_retention_days
-  public_network_access_enabled = false
+  public_network_access_enabled = var.public_network_access_enabled
   tags                          = local.tags
 }
 
