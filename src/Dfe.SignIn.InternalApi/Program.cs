@@ -22,11 +22,7 @@ builder.AddServiceDefaults();
 
 PasswordChecker.Initialize();
 
-if (builder.Environment.IsLocal()) {
-    builder.Configuration.AddUserSecrets<Program>();
-}
-
-builder.Configuration.AddEnvironmentVariables();
+builder.AddConfigurationSources<Program>();
 
 // Add OpenTelemetry and configure it to use Azure Monitor when connection details are available.
 if (builder.Configuration.GetSection("AzureMonitor").Exists()
