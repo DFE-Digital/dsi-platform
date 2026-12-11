@@ -200,41 +200,41 @@ jobs:
       checks: write # Needed by 'dorny/test-reporter'.
 
   # TODO: Temporarily disabled until the CI/CD rewrite lands (image build/publish, package publish, deploy).
-  # image-build:
-  #   name: Build docker images
-  #   uses: ./.github/workflows/image-build.yml
-  #   needs: prepare
-  #   if: ${{ needs.prepare.outputs.build_docker_images != '[]' }}
-  #   strategy:
-  #     matrix:
-  #       image: ${{ fromJson(needs.prepare.outputs.build_docker_images) }}
-  #   secrets:
-  #     ACR_MAIN_CLIENT_ID: ${{ secrets.ACR_MAIN_CLIENT_ID }}
-  #     ACR_MAIN_CLIENT_SECRET: ${{ secrets.ACR_MAIN_CLIENT_SECRET }}
-  #     ACR_TRAN_CLIENT_ID: ${{ secrets.ACR_TRAN_CLIENT_ID }}
-  #     ACR_TRAN_CLIENT_SECRET: ${{ secrets.ACR_TRAN_CLIENT_SECRET }}
-  #   with:
-  #     environment: ${{ needs.prepare.outputs.environment }}
-  #     project_name: ${{ matrix.image.project }}
-  #     dockerfile: ${{ matrix.image.dockerfile }}
-  #     version: ${{ matrix.image.version }}
-  #     registry_key: ${{ needs.prepare.outputs.registry_key }}
-  #     registry: ${{ needs.prepare.outputs.registry }}
-  #     repository_name: ${{ matrix.image.repository }}
-  #     tag_name: ${{ github.run_id }}
+  image-build:
+    name: Build docker images
+    uses: ./.github/workflows/image-build.yml
+    needs: prepare
+    if: ${{ needs.prepare.outputs.build_docker_images != '[]' }}
+    strategy:
+      matrix:
+        image: ${{ fromJson(needs.prepare.outputs.build_docker_images) }}
+    secrets:
+      ACR_MAIN_CLIENT_ID: ${{ secrets.ACR_MAIN_CLIENT_ID }}
+      ACR_MAIN_CLIENT_SECRET: ${{ secrets.ACR_MAIN_CLIENT_SECRET }}
+      ACR_TRAN_CLIENT_ID: ${{ secrets.ACR_TRAN_CLIENT_ID }}
+      ACR_TRAN_CLIENT_SECRET: ${{ secrets.ACR_TRAN_CLIENT_SECRET }}
+    with:
+      environment: ${{ needs.prepare.outputs.environment }}
+      project_name: ${{ matrix.image.project }}
+      dockerfile: ${{ matrix.image.dockerfile }}
+      version: ${{ matrix.image.version }}
+      registry_key: ${{ needs.prepare.outputs.registry_key }}
+      registry: ${{ needs.prepare.outputs.registry }}
+      repository_name: ${{ matrix.image.repository }}
+      tag_name: ${{ github.run_id }}
 
-  # dotnet-packages:
-  #   name: .NET publish packages
-  #   uses: ./.github/workflows/dotnet-packages.yml
-  #   needs: prepare
-  #   if: "${{ needs.prepare.outputs.publish_dotnet_packages == 'true' }}"
-  #   permissions:
-  #     id-token: write # Needed by 'azure/login'
-  #   secrets:
-  #     AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  #     AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  #   with:
-  #     nuget_source: ${{ vars.AZURE_DEVOPS_NUGET_SOURCE }}
+  dotnet-packages:
+    name: .NET publish packages
+    uses: ./.github/workflows/dotnet-packages.yml
+    needs: prepare
+    if: "${{ needs.prepare.outputs.publish_dotnet_packages == 'true' }}"
+    permissions:
+      id-token: write # Needed by 'azure/login'
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+    with:
+      nuget_source: ${{ vars.AZURE_DEVOPS_NUGET_SOURCE }}
 
   # -------------------------------------------------------------------------------------
   # Publish any packages and trigger any CD pipelines.
