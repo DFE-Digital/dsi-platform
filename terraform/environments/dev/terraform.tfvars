@@ -34,12 +34,15 @@ apps = {
     key_vault_access         = true
     app_configuration_access = true
     service_bus_roles        = []
+    app_configuration_access = true
     # App setting => secret name. Secrets are created in the vault by hand, not by Terraform.
     key_vault_references = {
       # "ConnectionStrings__Example" = "example-secret"
     }
   }
 }
+
+app_configuration_endpoint_setting = "AzureAppConfiguration__Endpoint"
 
 # Existing Service Bus namespace (looked up, not managed).
 

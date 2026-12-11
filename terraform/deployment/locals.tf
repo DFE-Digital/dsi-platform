@@ -24,16 +24,16 @@ locals {
 
   # App settings every app gets, plus its own. AZURE_CLIENT_ID makes DefaultAzureCredential pick the
   # app's user-assigned identity.
-  # app_settings = {
-  #   for k, app in var.apps : k => merge(
-  #     { AZURE_CLIENT_ID = module.identity[k].client_id },
-  #     app.app_configuration_access ? { (var.app_configuration_endpoint_setting) = module.app_configuration.endpoint } : {},
-  #     length(app.service_bus_roles) > 0 && local.service_bus_fqdn != null ? { (var.service_bus_namespace_setting) = local.service_bus_fqdn } : {},
-  #     { for setting, secret in app.key_vault_references :
-  #     setting => "@Microsoft.KeyVault(VaultName=${module.naming.key_vault};SecretName=${secret})" },
-  #     app.app_settings,
-  #   )
-  # }
+  app_settings = {
+    for k, app in var.apps : k => merge(
+      { AZURE_CLIENT_ID = module.identity[k].client_id },
+      app.app_configuration_access ? { (var.app_configuration_endpoint_setting) = module.app_configuration.endpoint } : {},
+      # length(app.service_bus_roles) > 0 && local.service_bus_fqdn != null ? { (var.service_bus_namespace_setting) = local.service_bus_fqdn } : {},
+      { for setting, secret in app.key_vault_references :
+      setting => "@Microsoft.KeyVault(VaultName=${module.naming.key_vault};SecretName=${secret})" },
+      app.app_settings,
+    )
+  }
 
   # Every role the apps need, in one list. Created by the modules below when var.enable_role_assignments is
   # true; otherwise shown in output.pending_role_assignments so they can be granted by hand.
