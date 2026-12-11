@@ -49,6 +49,7 @@ public static class InternalApiHealthCheckExtensions
                 var options = provider.GetRequiredService<IOptions<InternalApiClientOptions>>().Value;
                 bool useProxy = options.UseProxy && options.BaseAddress.Host != "localhost";
                 return new HttpClientHandler {
+                    AllowAutoRedirect = false,
                     UseProxy = useProxy,
                     Proxy = useProxy ? new WebProxy(options.ProxyUrl) : null,
                 };

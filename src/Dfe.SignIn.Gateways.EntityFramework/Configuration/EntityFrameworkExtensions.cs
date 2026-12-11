@@ -121,6 +121,11 @@ public static class EntityFrameworkExtensions
             UserID = dbUsername,
             Password = dbPassword,
             Encrypt = true,
+            // TODO: SECURITY - TrustServerCertificate = true disables validation of the SQL Server
+            // certificate, so TLS protects against eavesdropping but not impersonation
+            // (man-in-the-middle). Investigate setting this to false (or removing it), ensuring
+            // each environment's SQL Server presents a certificate from a trusted CA, or install
+            // the issuing CA on the hosts. Keep true only for Local development if required.
             TrustServerCertificate = true,
             ConnectTimeout = 15,
         };
