@@ -129,12 +129,23 @@ jobs:
 
       #     echo "Azure configuration is present."
 
+      - name: Validate Subscription ID
+        env:
+          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -z "$SUBSCRIPTION_ID" ]; then
+            echo "::error::AZURE_SUBSCRIPTION_ID is missing"
+            exit 1
+          fi
+
+          echo "Subscription ID is configured"
+
       - name: Azure Login
         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          subscription-id: ${{ var.AZURE_SUBSCRIPTION_ID }}
 
       - name: Login to ACR
         run: |
