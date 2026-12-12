@@ -2,88 +2,31 @@ name: Build Internal API Service Image
 
 on:
   workflow_dispatch:
-    inputs:
-      project_name:
-        description: "Project name"
-        required: true
-        type: string
-        default: "Dfe.SignIn.InternalApi"
-
-      repository_name:
-        description: "Container repository name"
-        required: true
-        type: string
-        default: "dev/profile-internal-api"
-
-      tag_name:
-        description: "Image tag (leave empty to use GitHub Run ID)"
-        required: false
-        type: string
-
-      transformation_environment:
-        description: "Deploy to Transformation"
-        required: false
-        type: boolean
-        default: false
-
-    # secrets:
-    #   AZURE_CLIENT_ID:
-    #     required: true
-    #   AZURE_TENANT_ID:
-    #     required: true
-    #   AZURE_SUBSCRIPTION_ID:
-    #     required: true
 
   push:
     branches:
       - feature/DSI-001-app-config-fix
-
-  # pull_request:
-  #   branches:
-  #     - feature/DSI-001-app-config-fix
     paths:
       - "src/**"
       - "Dockerfile"
       - ".github/workflows/deploy-internal-api-docker-image.yml"
 
 permissions:
-  id-token: write
   contents: read
 
 env:
   ACR_NAME: s141d03signinshdcr
   IMAGE_NAME: dev/profile-internal-api
-  TF_WORKING_DIR: terraform/deployment
   DOTNET_VERSION: "10.0.x"
 
 jobs:
-
-  # ============================================
-  # BUILD AND PUSH CONTAINER IMAGE
-  # ============================================
-
   build:
     name: Build and Push Internal API
     runs-on: ubuntu-latest
 
     environment: dev
 
-    permissions:
-      contents: read
-      id-token: write
-      actions: read
-
-    # env:
-    #   ARM_USE_OIDC: "true"
-    #   ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-    #   ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-    #   ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-    outputs:
-      image_tag: ${{ steps.image.outputs.tag }}
-
     steps:
-
       - name: Checkout Repository
         uses: actions/checkout@v4
 
@@ -112,126 +55,62 @@ jobs:
             --no-restore \
             --output ./publish
 
-      - name: Set Image Tag
-        id: image
-        run: |
-          echo "tag=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
 
-      # - name: Validate Azure Configuration
-      #   env:
-      #     client-id: ${{ vars.AZURE_CLIENT_ID }}
-      #     tenant-id: ${{ vars.AZURE_TENANT_ID }}
-      #     subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      #   run: |
-      #     test -n "$AZURE_CLIENT_ID" || { echo "::error::AZURE_CLIENT_ID is missing"; exit 1; }
-      #     test -n "$AZURE_TENANT_ID" || { echo "::error::AZURE_TENANT_ID is missing"; exit 1; }
-      #     test -n "$AZURE_SUBSCRIPTION_ID" || { echo "::error::AZURE_SUBSCRIPTION_ID is missing"; exit 1; }
-
-      #     echo "Azure configuration is present."
-
-      - name: Validate Subscription ID
+      - name: Validate ACR Credentials
         env:
-          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ACR_CLIENT_ID: ${{ secrets.ACR_MAIN_CLIENT_ID }}
+          ACR_CLIENT_SECRET: ${{ secrets.ACR_MAIN_CLIENT_SECRET }}
         run: |
-          if [ -z "$SUBSCRIPTION_ID" ]; then
-            echo "::error::AZURE_SUBSCRIPTION_ID is missing"
+          if [ -z "$ACR_CLIENT_ID" ]; then
+            echo "::error::ACR_MAIN_CLIENT_ID is missing"
             exit 1
           fi
 
-          echo "Subscription ID is configured"
+          if [ -z "$ACR_CLIENT_SECRET" ]; then
+            echo "::error::ACR_MAIN_CLIENT_SECRET is missing"
+            exit 1
+          fi
 
-      - name: Azure Login
-        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+          echo "ACR credentials are available"
+
+      - name: Login to Azure Container Registry
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ var.AZURE_SUBSCRIPTION_ID }}
+          registry: ${{ env.ACR_NAME }}.azurecr.io
+          username: ${{ secrets.ACR_MAIN_CLIENT_ID }}
+          password: ${{ secrets.ACR_MAIN_CLIENT_SECRET }}
 
-      - name: Login to ACR
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+
+          tags: |
+            ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.run_id }}
+
+          annotations: |
+            uk.gov.education.signin.source=https://github.com/${{ github.repository }}
+            uk.gov.education.signin.revision=${{ github.sha }}
+            uk.gov.education.signin.run_id=${{ github.run_id }}
+            uk.gov.education.signin.run_attempt=${{ github.run_attempt }}
+
+          labels: |
+            org.opencontainers.image.title=Dfe.SignIn.InternalApi
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.vendor=${{ github.repository_owner }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            uk.gov.education.signin.run_id=${{ github.run_id }}
+
+      - name: Deployment Summary
         run: |
-          az acr login --name "$ACR_NAME"
-
-      - name: Build Docker Image
-        run: |
-          docker build \
-            -t "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}" \
-            .
-
-      - name: Push Docker Image
-        run: |
-          docker push \
-            "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}"
-
-      - name: Display Published Image
-        run: |
-          echo "Published image:"
-          echo "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}"
-
-  # ============================================
-  # DEPLOY TO TRANSIENT DEVELOPMENT ENVIRONMENT
-  # ============================================
-
-  # deploy_dev:
-  #   name: Deploy Internal API to Transient Development Environment
-
-  #   needs: build
-
-  #   runs-on: ubuntu-latest
-
-  #   environment: dev
-
-  #   concurrency:
-  #     group: internal-api-dev-terraform
-  #     cancel-in-progress: false
-
-  #   env:
-  #     ARM_USE_OIDC: "true"
-  #     ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-  #     ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-  #     ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-  #     TF_VAR_image_tag: ${{ needs.build.outputs.image_tag }}
-
-  #   steps:
-
-  #     - name: Checkout Repository
-  #       uses: actions/checkout@v4
-
-  #     - name: Azure Login
-  #       uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
-  #       with:
-  #         client-id: ${{ secrets.AZURE_CLIENT_ID }}
-  #         tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-  #         subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      # - name: Setup Terraform
-      #   uses: hashicorp/setup-terraform@v3
-
-      # - name: Terraform Init
-      #   working-directory: ${{ env.TF_WORKING_DIR }}
-      #   run: |
-      #     terraform init -input=false
-
-      # - name: Terraform Validate
-      #   working-directory: ${{ env.TF_WORKING_DIR }}
-      #   run: |
-      #     terraform validate
-
-      # - name: Terraform Plan
-      #   working-directory: ${{ env.TF_WORKING_DIR }}
-      #   run: |
-      #     terraform plan \
-      #       -input=false \
-      #       -out=tfplan
-
-      # - name: Terraform Apply
-      #   working-directory: ${{ env.TF_WORKING_DIR }}
-      #   run: |
-      #     terraform apply \
-      #       -input=false \
-      #       -auto-approve \
-      #       tfplan
-
-      # - name: Deployment Complete
-      #   run: |
-      #     echo "Internal API deployed to Development"
-      #     echo "Image: $ACR_NAME.azurecr.io/$IMAGE_NAME:${{ needs.build.outputs.image_tag }}"
+          echo "## Internal API Image Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Registry: $ACR_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Repository: $IMAGE_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
