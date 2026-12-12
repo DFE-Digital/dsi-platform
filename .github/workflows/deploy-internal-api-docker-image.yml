@@ -66,18 +66,18 @@ jobs:
     name: Build and Push Internal API
     runs-on: ubuntu-latest
 
-    environment: dev-deploy
+    environment: dev
 
     permissions:
       contents: read
       id-token: write
       actions: read
 
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    # env:
+    #   ARM_USE_OIDC: "true"
+    #   ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+    #   ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+    #   ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
     outputs:
       image_tag: ${{ steps.image.outputs.tag }}
@@ -132,30 +132,29 @@ jobs:
       - name: Azure Login
         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Login to ACR
         run: |
-          az acr login \
-            --name "$ACR_NAME"
+          az acr login --name "$ACR_NAME"
 
       - name: Build Docker Image
         run: |
           docker build \
-            -t "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}" \
+            -t "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}" \
             .
 
       - name: Push Docker Image
         run: |
           docker push \
-            "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}"
+            "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}"
 
       - name: Display Published Image
         run: |
           echo "Published image:"
-          echo "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}"
+          echo "${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${GITHUB_RUN_ID}"
 
   # ============================================
   # DEPLOY TO TRANSIENT DEVELOPMENT ENVIRONMENT
