@@ -60,6 +60,23 @@ public static class ProjectResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Passes the Azure App Configuration connection string and tag, when configured.
+    /// </summary>
+    public static IResourceBuilder<DotnetProjectResource> WithAppConfigurationSettings(
+        this IResourceBuilder<DotnetProjectResource> builder,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("AppConfiguration");
+        if (string.IsNullOrEmpty(connectionString)) {
+            return builder;
+        }
+
+        return builder
+            .WithEnvironment("ConnectionStrings__AppConfiguration", connectionString)
+            .WithEnvironment("AppConfiguration__Tag", configuration["AppConfiguration:Tag"]);
+    }
+
+    /// <summary>
     /// Configures GOV.UK Notify.
     /// </summary>
     public static IResourceBuilder<DotnetProjectResource> WithGovNotifySettings(

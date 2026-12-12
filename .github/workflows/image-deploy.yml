@@ -1,4 +1,4 @@
-name: Deploy image
+name: Build
 
 on:
   workflow_call:
