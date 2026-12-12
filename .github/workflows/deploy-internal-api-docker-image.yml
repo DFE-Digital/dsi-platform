@@ -1,7 +1,36 @@
-name: Deploy Internal API Services Container
+name: Build Internal API Service Image
 
 on:
   workflow_dispatch:
+    inputs:
+      project_name:
+        description: "Project name"
+        required: true
+        type: string
+        default: "Dfe.SignIn.InternalApi"
+
+      repository_name:
+        description: "Container repository name"
+        required: true
+        type: string
+        default: "dev/profile-internal-api"
+
+      tag_name:
+        description: "Image tag (leave empty to use GitHub Run ID)"
+        required: false
+        type: string
+
+      transformation_environment:
+        description: "Deploy to Transformation"
+        required: false
+        type: boolean
+        default: false
+
+    secrets:
+      AZURE_CLIENT_ID:
+        required: true
+      AZURE_TENANT_ID:
+        required: true
 
   push:
     branches:
@@ -103,37 +132,37 @@ jobs:
   # DEPLOY TO TRANSIENT DEVELOPMENT ENVIRONMENT
   # ============================================
 
-  deploy_dev:
-    name: Deploy Internal API to Transient Development Environment
+  # deploy_dev:
+  #   name: Deploy Internal API to Transient Development Environment
 
-    needs: build
+  #   needs: build
 
-    runs-on: ubuntu-latest
+  #   runs-on: ubuntu-latest
 
-    environment: dev
+  #   environment: dev
 
-    concurrency:
-      group: internal-api-dev-terraform
-      cancel-in-progress: false
+  #   concurrency:
+  #     group: internal-api-dev-terraform
+  #     cancel-in-progress: false
 
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      TF_VAR_image_tag: ${{ needs.build.outputs.image_tag }}
+  #   env:
+  #     ARM_USE_OIDC: "true"
+  #     ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  #     ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  #     ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  #     TF_VAR_image_tag: ${{ needs.build.outputs.image_tag }}
 
-    steps:
+  #   steps:
 
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+  #     - name: Checkout Repository
+  #       uses: actions/checkout@v4
 
-      - name: Azure Login
-        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  #     - name: Azure Login
+  #       uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+  #       with:
+  #         client-id: ${{ secrets.AZURE_CLIENT_ID }}
+  #         tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+  #         subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       # - name: Setup Terraform
       #   uses: hashicorp/setup-terraform@v3
