@@ -1,70 +1,169 @@
-name: Build and Deploy Internal API
+name: Deploy Internal API Services Container
 
 on:
   workflow_dispatch:
 
   push:
     branches:
-    - feature/DSI-001-app-config-fix
+      - main
     paths:
       - "src/**"
       - "Dockerfile"
-      - ".github/workflows/deploy-internal-api-docker-image.yml"
-
+      - ".github/workflows/deploy-internal-api-service-container.yml"
 
 permissions:
   id-token: write
   contents: read
 
-jobs:
-  test-rbac:
-    runs-on: ubuntu-latest
-
-    environment: dev-deploy
-
-    permissions:
-      contents: read
-      id-token: write
-
-    env:
-      ARM_USE_OIDC: "true"
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      IMAGE_NAME: dev/internal-api
-
+env:
+  ACR_NAME: s141d03signinshdcr
+  IMAGE_NAME: dev/profile-internal-api
+  TF_WORKING_DIR: terraform/deployment
+  DOTNET_VERSION: "8.0.x"
 
 jobs:
+
+  # ============================================
+  # BUILD AND PUSH CONTAINER IMAGE
+  # ============================================
+
   build:
+    name: Build and Push Internal API
     runs-on: ubuntu-latest
+
+    environment: dev
 
     outputs:
-      image_tag: ${{ github.run_id }}
+      image_tag: ${{ steps.image.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v4
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore Application
+        run: |
+          dotnet restore \
+            src/Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj
+
+      - name: Build Application
+        run: |
+          dotnet build \
+            src/Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj \
+            --configuration Release \
+            --no-restore
+
+      - name: Publish Application
+        run: |
+          dotnet publish \
+            src/Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj \
+            --configuration Release \
+            --no-restore \
+            --output ./publish
+
+      - name: Set Image Tag
+        id: image
+        run: |
+          echo "tag=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Azure Login
         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Login to ACR
         run: |
-          az acr login --name ${{ vars.ACR_NAME }}
+          az acr login \
+            --name "$ACR_NAME"
 
-      - name: Build Image
+      - name: Build Docker Image
         run: |
           docker build \
-            -t ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:${{ github.run_id }} \
-            -t ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:latest \
+            -t "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}" \
             .
 
-      - name: Push Image
+      - name: Push Docker Image
         run: |
-          docker push ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:${{ github.run_id }}
+          docker push \
+            "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}"
 
-          docker push ${{ vars.ACR_NAME }}.azurecr.io/${IMAGE_NAME}:latest
+      - name: Display Published Image
+        run: |
+          echo "Published image:"
+          echo "$ACR_NAME.azurecr.io/$IMAGE_NAME:${GITHUB_RUN_ID}"
 
+  # ============================================
+  # DEPLOY TO TRANSIENT DEVELOPMENT ENVIRONMENT
+  # ============================================
+
+  deploy_dev:
+    name: Deploy Internal API to Transient Development Environment
+
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    environment: dev
+
+    concurrency:
+      group: internal-api-dev-terraform
+      cancel-in-progress: false
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_image_tag: ${{ needs.build.outputs.image_tag }}
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # - name: Setup Terraform
+      #   uses: hashicorp/setup-terraform@v3
+
+      # - name: Terraform Init
+      #   working-directory: ${{ env.TF_WORKING_DIR }}
+      #   run: |
+      #     terraform init -input=false
+
+      # - name: Terraform Validate
+      #   working-directory: ${{ env.TF_WORKING_DIR }}
+      #   run: |
+      #     terraform validate
+
+      # - name: Terraform Plan
+      #   working-directory: ${{ env.TF_WORKING_DIR }}
+      #   run: |
+      #     terraform plan \
+      #       -input=false \
+      #       -out=tfplan
+
+      # - name: Terraform Apply
+      #   working-directory: ${{ env.TF_WORKING_DIR }}
+      #   run: |
+      #     terraform apply \
+      #       -input=false \
+      #       -auto-approve \
+      #       tfplan
+
+      # - name: Deployment Complete
+      #   run: |
+      #     echo "Internal API deployed to Development"
+      #     echo "Image: $ACR_NAME.azurecr.io/$IMAGE_NAME:${{ needs.build.outputs.image_tag }}"
