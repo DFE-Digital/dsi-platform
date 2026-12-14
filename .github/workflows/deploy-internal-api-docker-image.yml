@@ -27,7 +27,7 @@ jobs:
       contents: read
       packages: write
 
-    environment: dev
+    environment: dev-deploy
 
     steps:
       - name: Checkout Repository
