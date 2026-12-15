@@ -50,6 +50,7 @@ jobs:
   solution-build:
     name: Build solution
     runs-on: ubuntu-latest
+    needs: nuget-vulnerability-scan
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -68,6 +69,7 @@ jobs:
   tests:
     name: Run solution tests
     runs-on: ubuntu-latest
+    needs: solution-build
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -86,10 +88,7 @@ jobs:
   publish:
     name: Build and Push Internal API
     runs-on: ubuntu-latest
-    needs:
-      - nuget-vulnerability-scan
-      - solution-build
-      - tests
+    needs: tests
     permissions:
       contents: read
       packages: write
