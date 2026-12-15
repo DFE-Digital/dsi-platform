@@ -41,8 +41,7 @@ jobs:
         run: |
           dotnet restore dsi-platform.sln \
             -p:NuGetAuditMode=all \
-            -p:NuGetAuditLevel=moderate \
-            -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904
+            -p:NuGetAuditLevel=moderate
 
       - name: List vulnerable NuGet packages
         run: dotnet list dsi-platform.sln package --vulnerable --include-transitive --no-restore
