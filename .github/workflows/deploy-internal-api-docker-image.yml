@@ -9,6 +9,12 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "Directory.*"
+      - "dsi-platform.sln"
+      - "global.json"
+      - "**/NuGet.config"
+      - "docker/dotnet/Dockerfile"
+      - ".github/workflows/deploy-internal-api-docker-image.yml"
 
 permissions:
   contents: read
