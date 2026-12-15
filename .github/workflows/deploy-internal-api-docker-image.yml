@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   ACR_NAME: s141d03signinshdcr
   IMAGE_NAME: dev/profile-internal-api
