@@ -95,35 +95,35 @@ jobs:
         #   username: ${{ secrets.ACR_MAIN_CLIENT_ID }}
         #   password: ${{ secrets.ACR_MAIN_CLIENT_SECRET }}
 
-      # - name: Build and Push Docker Image
-      #   uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
-      #   with:
-      #     context: .
-      #     file: ./Dockerfile
-      #     platforms: linux/amd64
-      #     push: true
-      #     provenance: false
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
 
-      #     tags: |
-      #       ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.run_id }}
+          tags: |
+            ${{ env.ACR_NAME }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.run_id }}
 
-      #     annotations: |
-      #       uk.gov.education.signin.source=https://github.com/${{ github.repository }}
-      #       uk.gov.education.signin.revision=${{ github.sha }}
-      #       uk.gov.education.signin.run_id=${{ github.run_id }}
-      #       uk.gov.education.signin.run_attempt=${{ github.run_attempt }}
+          annotations: |
+            uk.gov.education.signin.source=https://github.com/${{ github.repository }}
+            uk.gov.education.signin.revision=${{ github.sha }}
+            uk.gov.education.signin.run_id=${{ github.run_id }}
+            uk.gov.education.signin.run_attempt=${{ github.run_attempt }}
 
-      #     labels: |
-      #       org.opencontainers.image.title=Dfe.SignIn.InternalApi
-      #       org.opencontainers.image.revision=${{ github.sha }}
-      #       org.opencontainers.image.vendor=${{ github.repository_owner }}
-      #       org.opencontainers.image.source=https://github.com/${{ github.repository }}
-      #       uk.gov.education.signin.run_id=${{ github.run_id }}
+          labels: |
+            org.opencontainers.image.title=Dfe.SignIn.InternalApi
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.vendor=${{ github.repository_owner }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            uk.gov.education.signin.run_id=${{ github.run_id }}
 
-      # - name: Deployment Summary
-      #   run: |
-      #     echo "## Internal API Image Published" >> "$GITHUB_STEP_SUMMARY"
-      #     echo "" >> "$GITHUB_STEP_SUMMARY"
-      #     echo "Registry: $ACR_NAME" >> "$GITHUB_STEP_SUMMARY"
-      #     echo "Repository: $IMAGE_NAME" >> "$GITHUB_STEP_SUMMARY"
-      #     echo "Tag: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Deployment Summary
+        run: |
+          echo "## Internal API Image Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Registry: $ACR_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Repository: $IMAGE_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
