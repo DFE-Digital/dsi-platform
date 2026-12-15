@@ -8,6 +8,11 @@ on:
       - feature/DSI-001-app-config-fix
     paths:
       - "src/**"
+      - "tests/**"
+      - "Directory.*"
+      - "dsi-platform.sln"
+      - "global.json"
+      - "**/NuGet.config"
       - "docker/dotnet/Dockerfile"
       - ".github/workflows/deploy-internal-api-docker-image.yml"
 
@@ -20,9 +25,71 @@ env:
   DOTNET_VERSION: "10.0.x"
 
 jobs:
-  build:
+  nuget-vulnerability-scan:
+    name: Scan NuGet packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore and audit all packages
+        run: |
+          dotnet restore dsi-platform.sln \
+            -p:NuGetAuditMode=all \
+            -p:NuGetAuditLevel=moderate \
+            -p:WarningsAsErrors=NU1900%3BNU1901%3BNU1902%3BNU1903%3BNU1904
+
+      - name: List vulnerable NuGet packages
+        run: dotnet list dsi-platform.sln package --vulnerable --include-transitive --no-restore
+
+  solution-build:
+    name: Build solution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build Solution
+        run: |
+          dotnet build dsi-platform.sln \
+            --configuration Release \
+            -p:AutomatedRun=true
+
+  tests:
+    name: Run solution tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Run Tests
+        run: |
+          dotnet test dsi-platform.sln \
+            --configuration Release \
+            -p:AutomatedRun=true
+
+  publish:
     name: Build and Push Internal API
     runs-on: ubuntu-latest
+    needs:
+      - nuget-vulnerability-scan
+      - solution-build
+      - tests
     permissions:
       contents: read
       packages: write
@@ -39,24 +106,16 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Restore Solution
+      - name: Restore Application
         run: |
           dotnet restore \
-            dsi-platform.sln
+            src/Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj
 
-      - name: Build Solution
+      - name: Build Application
         run: |
           dotnet build \
-            dsi-platform.sln \
+            src/Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj \
             --configuration Release \
-            --no-restore
-
-      - name: Run Tests
-        run: |
-          dotnet test \
-            dsi-platform.sln \
-            --configuration Release \
-            --no-build \
             --no-restore
 
       - name: Publish Application
