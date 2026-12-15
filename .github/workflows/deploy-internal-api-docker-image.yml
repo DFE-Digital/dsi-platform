@@ -19,7 +19,7 @@ concurrency:
 
 env:
   ACR_NAME: s141d03signinshdcr
-  IMAGE_NAME: dev/profile-internal-api
+  IMAGE_NAME: dev/dotnet-internal-api
   DOTNET_VERSION: "10.0.x"
 
 jobs:
