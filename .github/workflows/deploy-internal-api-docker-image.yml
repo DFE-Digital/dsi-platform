@@ -59,8 +59,7 @@ jobs:
       - name: Build Solution
         run: |
           dotnet build dsi-platform.sln \
-            --configuration Release \
-            -p:AutomatedRun=true
+            --configuration Release
 
   tests:
     name: Run solution tests
@@ -78,8 +77,7 @@ jobs:
       - name: Run Tests
         run: |
           dotnet test dsi-platform.sln \
-            --configuration Release \
-            -p:AutomatedRun=true
+            --configuration Release
 
   publish:
     name: Publish Internal API to ACR
