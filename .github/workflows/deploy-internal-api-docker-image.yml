@@ -34,8 +34,7 @@ jobs:
       - name: Restore and audit all packages
         run: |
           dotnet restore dsi-platform.sln \
-            -p:NuGetAuditMode=all \
-            -p:NuGetAuditLevel=moderate
+            -p:NuGetAuditMode=all
 
       - name: List vulnerable NuGet packages
         run: dotnet list dsi-platform.sln package --vulnerable --include-transitive --no-restore
