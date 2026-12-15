@@ -85,7 +85,7 @@ jobs:
             -p:AutomatedRun=true
 
   publish:
-    name: Build and Push Internal API
+    name: Publish Internal API to ACR
     runs-on: ubuntu-latest
     needs: tests
     permissions:
