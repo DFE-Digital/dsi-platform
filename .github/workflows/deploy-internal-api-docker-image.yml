@@ -8,7 +8,7 @@ on:
       - feature/DSI-001-app-config-fix
     paths:
       - "src/**"
-      - "Dockerfile"
+      - "docker/dotnet/Dockerfile"
       - ".github/workflows/deploy-internal-api-docker-image.yml"
 
 permissions:
@@ -99,7 +99,9 @@ jobs:
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/dotnet/Dockerfile
+          build-args: |
+            PROJECT_NAME=Dfe.SignIn.InternalApi
           platforms: linux/amd64
           push: true
           provenance: false
