@@ -16,7 +16,7 @@ public static class ConfigurationSourceExtensions
     /// <item>Environment variables.</item>
     /// <item>Azure App Configuration (only when a connection string
     /// <c>ConnectionStrings:AppConfiguration</c> or endpoint
-    /// <c>AppConfiguration:Endpoint</c> is configured).</item>
+    /// <c>AzureAppConfiguration:Endpoint</c> is configured).</item>
     /// </list>
     /// When App Configuration is not configured, the existing appsettings, user
     /// secrets and environment variables apply unchanged.
@@ -39,7 +39,7 @@ public static class ConfigurationSourceExtensions
         configuration.AddEnvironmentVariables();
 
         var connectionString = configuration.GetConnectionString("AppConfiguration");
-        var endpoint = configuration["AppConfiguration:Endpoint"];
+        var endpoint = configuration["AzureAppConfiguration:Endpoint"];
         if (string.IsNullOrEmpty(connectionString) && string.IsNullOrEmpty(endpoint)) {
             return builder;
         }
