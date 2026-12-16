@@ -41,9 +41,10 @@ internal sealed class OrganisationEntityConfiguration : IEntityTypeConfiguration
             .HasMaxLength(100)
             .HasColumnName("DistrictAdministrative_code");
 
-        builder.Property(e => e.DistrictAdministrativeName)
-            .HasMaxLength(500)
-            .HasColumnName("DistrictAdministrative_name");
+        //TODO: this needs fixing, the database has two columns for this field, one with a typo in the name. We need to remove one of them and fix the code to use the correct one.
+        //builder.Property(e => e.DistrictAdministrativeName)
+        //    .HasMaxLength(500)
+        //    .HasColumnName("DistrictAdministrative_name");
 
         builder.Property(e => e.DistrictAdministrativeName1)
             .HasMaxLength(500)

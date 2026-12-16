@@ -46,7 +46,8 @@ public partial class OrganisationEntity
 
     public DateTime UpdatedAt { get; set; }
 
-    public string? DistrictAdministrativeName { get; set; }
+    //TODO: this needs fixing, the database has two columns for this field, one with a typo in the name. We need to remove one of them and fix the code to use the correct one.
+    public string? DistrictAdministrativeName { get; set; };
 
     public string? MasteringCode { get; set; }
 
