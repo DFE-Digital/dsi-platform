@@ -30,6 +30,7 @@ if (dotNetComponents.GetValue("HelpEnabled", true)) {
 }
 
 var internalApi = builder.AddDotnetPlatformApp("internal-api", "../Dfe.SignIn.InternalApi/Dfe.SignIn.InternalApi.csproj")
+    .WithAppConfigurationSettings(builder.Configuration)
     .WithServiceBusAuditingSettings(builder.Configuration)
     .WithInternalApiSettings(builder.Configuration)
     .WithEnvironment("Authentication__LocalBypass", builder.Configuration["ASPNETCORE_ENVIRONMENT"] == "Local" ? "true" : "false")
