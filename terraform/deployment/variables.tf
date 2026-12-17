@@ -277,8 +277,7 @@ variable "public_network_access_enabled" {
   default     = false
 }
 
-variable "container_registry_managed_identity_client_id" {
+variable "user_assigned_identity_client_id" {
   type    = string
   default = null
 }
-

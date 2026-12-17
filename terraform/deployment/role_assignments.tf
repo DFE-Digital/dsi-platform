@@ -56,6 +56,7 @@ module "acr_pull" {
   role_definition_name = "AcrPull"
   principal_id         = module.identity[each.key].principal_id
   description          = "${module.app_naming[each.key].app_service} pulls images from ACR"
+  principal_type       = "ServicePrincipal"
 }
 
 # resource "azurerm_key_vault" "rbac_test" {

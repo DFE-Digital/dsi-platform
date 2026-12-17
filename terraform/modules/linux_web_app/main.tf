@@ -36,6 +36,8 @@ resource "azurerm_linux_web_app" "this" {
 
     container_registry_use_managed_identity = true
 
+    container_registry_managed_identity_client_id = var.user_assigned_identity_client_id
+
     application_stack {
       docker_registry_url = var.docker_registry_url
       docker_image_name   = "${var.docker_image_name}:${var.container_image_tag}"

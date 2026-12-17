@@ -78,8 +78,7 @@ variable "container_image_tag" {
   type    = string
   default = null
 }
-
-variable "container_registry_managed_identity_client_id" {
+variable "user_assigned_identity_client_id" {
   type    = string
   default = null
 }

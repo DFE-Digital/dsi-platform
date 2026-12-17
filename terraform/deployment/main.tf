@@ -135,8 +135,6 @@ module "web_app" {
 
   docker_registry_url = "https://${data.azurerm_container_registry.this.login_server}"
 
-  container_registry_managed_identity_client_id = module.identity[each.key].client_id
-
   # The private endpoints are listed too, so the apps still wait for them when the switch is off
   # (time_sleep has no instance then).
   depends_on = [
