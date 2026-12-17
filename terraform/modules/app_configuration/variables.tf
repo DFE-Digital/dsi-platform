@@ -14,7 +14,7 @@ variable "location" {
 variable "public_network_access_enabled" {
   description = "Keep false; the store is then reachable only through its private endpoint."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "purge_protection_enabled" {
