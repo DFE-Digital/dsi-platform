@@ -34,7 +34,7 @@ resource "azurerm_linux_web_app" "this" {
     vnet_route_all_enabled = var.virtual_network_subnet_id != null
     health_check_path      = var.health_check_path
 
-    container_registry_use_managed_identity = true
+    container_registry_use_managed_identity = var.container_registry_managed_identity_client_id
 
     application_stack {
       docker_registry_url = var.docker_registry_url

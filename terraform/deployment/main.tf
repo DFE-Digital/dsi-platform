@@ -129,13 +129,13 @@ module "web_app" {
   dotnet_version            = var.dotnet_version
   health_check_path         = each.value.health_check_path
   app_settings              = null
+  docker_image_name         = each.value.docker_image_name
+  container_image_tag       = each.value.container_image_tag
   tags                      = local.tags
 
-  docker_registry_url = each.key == "internal_api" ? "https://${data.azurerm_container_registry.this.login_server}" : null
+  docker_registry_url = "https://${data.azurerm_container_registry.this.login_server}"
 
-  docker_image_name = each.key == "internal_api" ? var.internal_api_image_name : null
-
-  container_image_tag = each.key == "internal_api" ? var.image_tag : null
+  container_registry_managed_identity_client_id = module.identity[each.key].client_id
 
   # The private endpoints are listed too, so the apps still wait for them when the switch is off
   # (time_sleep has no instance then).

@@ -75,6 +75,8 @@ variable "apps" {
     key_vault_references = optional(map(string), {})
     app_settings         = optional(map(string), {})
     health_check_path    = optional(string)
+    docker_image_name    = string
+    container_image_tag  = string
   }))
 
   validation {
@@ -274,3 +276,9 @@ variable "public_network_access_enabled" {
   type        = bool
   default     = false
 }
+
+variable "container_registry_managed_identity_client_id" {
+  type    = string
+  default = null
+}
+
