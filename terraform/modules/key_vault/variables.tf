@@ -38,6 +38,12 @@ variable "allowed_ip_ranges" {
   default     = []
 }
 
+variable "keyvault_default_action" {
+  description = "Keyvault default action"
+  type        = string
+  default     = "Deny"
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

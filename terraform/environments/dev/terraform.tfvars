@@ -63,6 +63,13 @@ network = {
 }
 
 public_network_access_enabled = true # false = only private endpoints can reach Key Vault and App Configuration
+
+allowed_ip_ranges = [
+  "208.127.46.235/32",
+  "208.127.46.237/32",
+  "208.127.46.242/32",
+  "4.175.209.88/32",
+]
 # Used for ACR Pull role assignment. The dev SPN is used for Terraform, so it needs to be able to pull the container image from the registry.
 acr_name           = "s141d03signinshdcr"
 acr_resource_group = "s141d03-cr"
@@ -79,6 +86,8 @@ acr_config = {
 internal_api_image_name = "dev/internal-api"
 
 image_tag = "29235324885"
+
+container_image_tag = "29235324885"
 
 tfstate_storage_account_resource_group = "s141d03-tfstate-0041226-rg"
 tfstate_storage_account_name           = "s141d03terraformstatesa"

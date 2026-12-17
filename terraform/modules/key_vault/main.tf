@@ -25,7 +25,7 @@ resource "azurerm_key_vault" "this" {
   public_network_access_enabled = var.public_network_access_enabled
 
   network_acls {
-    default_action = "Deny"
+    default_action = var.keyvault_default_action
     # Trusted Microsoft services (e.g. Azure Backup, Defender). App Service Key Vault references are
     # NOT a trusted service: the web app reaches the vault through VNet integration + private endpoint.
     bypass   = "AzureServices"
