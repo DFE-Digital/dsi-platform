@@ -84,7 +84,7 @@ module "app_configuration" {
   app_configuration_name        = var.app_configuration_name
   resource_group_name           = module.resource_group.name
   location                      = var.location
-  public_network_access_enabled = false
+  public_network_access_enabled = true
   purge_protection_enabled      = var.app_configuration_purge_protection_enabled
   soft_delete_retention_days    = var.app_configuration_soft_delete_retention_days
   tags                          = local.tags
