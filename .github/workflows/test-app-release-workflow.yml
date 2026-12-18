@@ -75,8 +75,8 @@ concurrency:
 env:
   # Inputs with fallbacks. Manual runs and workflow_call fill these in; a push (TEMP test) has no inputs,
   # so it uses the values after ||. Steps read these, never inputs.* directly.
-  APP: ${{ inputs.app || 'profile' }}
-  IMAGE_TAG: ${{ inputs.image-tag || '49629100697' }} # TODO: paste a real tag from the build summary
+  APP: ${{ inputs.app || 'internal-api' }}
+  IMAGE_TAG: ${{ inputs.image-tag || '49854765671' }} # TODO: paste a real tag from the build summary
   DRIFT_MODE: ${{ inputs.drift-check || 'warn' }}
 
   # TEMP: "true" = the drift check only prints example values. Set to "false" to run the real
@@ -239,7 +239,7 @@ jobs:
           echo "::warning::$msg Continuing because drift-check=warn."
 
   deploy:
-    name: Deploy ${{ inputs.app || 'profile' }} (dev)
+    name: Deploy ${{ inputs.app || 'internal-api' }} (Tran)
     needs: drift-check
     runs-on: ubuntu-latest
 
@@ -260,7 +260,7 @@ jobs:
               ;;
             profile)
               WEB_APP="s141d03-signin-profile"
-              IMAGE_NAME="dev/profile-internal-api"     # TODO: confirm once the profile image is built
+              IMAGE_NAME="dev/dotnet-profile"     # TODO: confirm once the profile image is built
               HEALTH_PATH="/"                     # TODO
               ;;
             *)
