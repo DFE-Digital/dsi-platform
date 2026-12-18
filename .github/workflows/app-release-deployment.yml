@@ -1,0 +1,189 @@
+name: Application Release Deployment
+
+# Points a web app at an image that is already in ACR. Terraform does not track the image tag
+# (lifecycle ignore_changes in terraform/modules/linux_web_app), so a release never needs a PR.
+#
+# Run it by hand (Actions > Deploy Image > Run workflow) to release or roll back to any tag,
+# or call it from another workflow:
+#
+#   deploy:
+#     needs: publish
+#     uses: ./.github/workflows/deploy-image.yml
+#     permissions:
+#       id-token: write
+#     with:
+#       app: internal-api
+#       image-tag: ${{ github.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Which web app to deploy to"
+        type: choice
+        options:
+          - internal-api
+          - profile
+        default: internal-api
+      image-tag:
+        description: "Image tag in ACR (the build summary's Tag, e.g. 12345678901)"
+        type: string
+        required: true
+
+  workflow_call:
+    inputs:
+      app:
+        description: "internal-api or profile"
+        type: string
+        required: true
+      image-tag:
+        description: "Image tag in ACR"
+        type: string
+        required: true
+
+permissions: {}
+
+# One release per app at a time; a second run waits rather than cancelling a half-done swap.
+concurrency:
+  group: deploy-image-${{ inputs.app }}
+  cancel-in-progress: false
+
+env:
+  ACR_NAME: s141d03signinshdcr
+  RESOURCE_GROUP: s141d03-prf-rg # TODO: confirm (naming standard for the profile platform RG)
+  HEALTH_TIMEOUT_SECONDS: "300"
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.app }}:${{ inputs.image-tag }} (dev)
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Resolve Target
+        env:
+          APP: ${{ inputs.app }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+        run: |
+          # app -> web app name, ACR repository and health path.
+          case "$APP" in
+            internal-api)
+              WEB_APP="s141d03-signin-prfapi"     # TODO: confirm web app name
+              IMAGE_NAME="dev/dotnet-internal-api"
+              HEALTH_PATH="/"                     # TODO: e.g. /healthcheck once the API has one
+              ;;
+            profile)
+              WEB_APP="s141d03-signin-prf"        # TODO: confirm web app name
+              IMAGE_NAME="dev/profile-internal-api"     # TODO: confirm once the profile image is built
+              HEALTH_PATH="/"                     # TODO
+              ;;
+            *)
+              echo "::error::Unknown app '$APP' (expected internal-api or profile)"
+              exit 1
+              ;;
+          esac
+
+          # Docker tag rules; also stops anything odd reaching the az commands.
+          if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::'$IMAGE_TAG' is not a valid image tag"
+            exit 1
+          fi
+
+          {
+            echo "WEB_APP=$WEB_APP"
+            echo "IMAGE_NAME=$IMAGE_NAME"
+            echo "HEALTH_PATH=$HEALTH_PATH"
+            echo "IMAGE_TAG=$IMAGE_TAG"
+            echo "IMAGE=${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+          } >> "$GITHUB_ENV"
+
+      - name: Azure Login
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check Image Exists
+        run: |
+          if ! az acr repository show \
+            --name "$ACR_NAME" \
+            --image "${IMAGE_NAME}:${IMAGE_TAG}" \
+            --output none; then
+            echo "::error::${IMAGE_NAME}:${IMAGE_TAG} is not in ${ACR_NAME}. Recent tags:"
+            az acr repository show-tags \
+              --name "$ACR_NAME" \
+              --repository "$IMAGE_NAME" \
+              --orderby time_desc \
+              --top 10 \
+              --output tsv || true
+            exit 1
+          fi
+
+      - name: Record Current Image
+        run: |
+          previous=$(az webapp config show \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query linuxFxVersion \
+            --output tsv)
+          echo "Current: $previous"
+          echo "PREVIOUS_IMAGE=${previous#DOCKER|}" >> "$GITHUB_ENV"
+
+      # Sets only the image (linuxFxVersion). Registry URL and managed-identity pull stay as Terraform set them,
+      # so no registry credentials are written to the app.
+      - name: Deploy Image
+        run: |
+          az webapp config set \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --linux-fx-version "DOCKER|${IMAGE}" \
+            --output none
+
+          az webapp restart \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP"
+
+      - name: Health Check
+        run: |
+          host=$(az webapp show \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query defaultHostName \
+            --output tsv)
+          url="https://${host}${HEALTH_PATH}"
+          echo "HEALTH_URL=$url" >> "$GITHUB_ENV"
+
+          # Anything below 500 means the container is up and answering.
+          deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+          while (( SECONDS < deadline )); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$url" || echo 000)
+            echo "$(date -u +%H:%M:%S) $url -> $code"
+            if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then
+              exit 0
+            fi
+            sleep 15
+          done
+
+          echo "::error::$WEB_APP did not answer healthily within ${HEALTH_TIMEOUT_SECONDS}s"
+          exit 1
+
+      - name: Deployment Summary
+        if: always()
+        run: |
+          {
+            echo "## Image Deployment: ${{ job.status }}"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Web app | ${WEB_APP:-n/a} |"
+            echo "| Image | ${IMAGE:-n/a} |"
+            echo "| Previous image | ${PREVIOUS_IMAGE:-n/a} |"
+            echo "| Health URL | ${HEALTH_URL:-n/a} |"
+            echo ""
+            echo "To roll back, run this workflow again with the previous image's tag."
+          } >> "$GITHUB_STEP_SUMMARY"
