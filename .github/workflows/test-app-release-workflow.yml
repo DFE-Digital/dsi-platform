@@ -26,6 +26,7 @@ on:
     branches:
       - feature/DSI-9233-profile-service-poc
     paths:
+      - "terraform/deployment/**" # will be needed for the real drift check, but not for the dummy one
       - ".github/workflows/test-app-release-workflow.yml"
 
   workflow_dispatch:
