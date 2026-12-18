@@ -1,0 +1,432 @@
+name: Test App Release Workflow
+
+# Points a web app at an image that is already in ACR. A read-only Terraform plan runs first and,
+# by default, blocks the release if the core infra has drifted. Terraform does not track the image tag
+# (lifecycle ignore_changes in terraform/modules/linux_web_app), so a release never needs a PR.
+#
+# Run it by hand (Actions > Deploy Image > Run workflow) to release or roll back to any tag,
+# or call it from another workflow:
+#
+#   deploy:
+#     needs: publish
+#     uses: ./.github/workflows/deploy-image.yml
+#     permissions:
+#       id-token: write
+#       contents: read
+#       actions: read
+#     with:
+#       app: internal-api
+#       image-tag: ${{ github.run_id }}
+
+on:
+  # TEMP: push test until this file is on main (the Run workflow button only appears once it is).
+  # Every push that changes this file runs a real release of IMAGE_TAG's fallback below.
+  # Remove this block once the file is merged.
+  push:
+    branches:
+      - feature/DSI-9233-profile-service-poc
+    paths:
+      - ".github/workflows/test-app-release-workflow.yml"
+
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Which web app to deploy to"
+        type: choice
+        options:
+          - internal-api
+          - profile
+        default: internal-api
+      image-tag:
+        description: "Image tag in ACR (the build summary's Tag, e.g. 12345678901)"
+        type: string
+        required: true
+      drift-check:
+        description: "If Terraform finds infra drift: block the release, or only warn"
+        type: choice
+        options:
+          - block
+          - warn
+        default: block
+
+  workflow_call:
+    inputs:
+      app:
+        description: "internal-api or profile"
+        type: string
+        required: true
+      image-tag:
+        description: "Image tag in ACR"
+        type: string
+        required: true
+      drift-check:
+        description: "block or warn when Terraform finds infra drift"
+        type: string
+        default: block
+
+permissions: {}
+
+# One release per app at a time; a second run waits rather than cancelling a half-done swap.
+concurrency:
+  group: deploy-image-${{ inputs.app || 'internal-api' }}
+  cancel-in-progress: false
+
+env:
+  # Inputs with fallbacks. Manual runs and workflow_call fill these in; a push (TEMP test) has no inputs,
+  # so it uses the values after ||. Steps read these, never inputs.* directly.
+  APP: ${{ inputs.app || 'profile' }}
+  IMAGE_TAG: ${{ inputs.image-tag || '49629100697' }} # TODO: paste a real tag from the build summary
+  DRIFT_MODE: ${{ inputs.drift-check || 'warn' }}
+
+  # TEMP: "true" = the drift check only prints example values. Set to "false" to run the real
+  # read-only Terraform plan (the steps are kept below, skipped while this is true).
+  DRIFT_CHECK_DUMMY: "true"
+
+  ACR_NAME: s141d03signinshdcr
+  RESOURCE_GROUP: s141d03-signin-prf-rg
+  HEALTH_TIMEOUT_SECONDS: "300"
+
+  # Drift check: same Terraform root, tfvars and state as the infra pipeline e.g. (deploy-internal-api-infrastructure.yml).
+  TF_VERSION: "1.12.2"
+  WORKING_DIR: terraform/deployment
+  VAR_FILE: ../environments/dev/terraform.tfvars
+  BACKEND_CONFIG: ../environments/dev/backend.hcl
+  STATE_BACKEND: ${{ vars.STATE_BACKEND || 'artifact' }}
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  # Read-only: plans the core infra against current state and Azure. Never applies, never saves state,
+  # never takes the state lock, so it can't clash with an infra run.
+  drift-check:
+    name: Infra Drift Check (Tran)
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      contents: read
+      id-token: write
+      actions: read # download the state artifact
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    outputs:
+      result: ${{ steps.plan.outputs.result || steps.dummy.outputs.result }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Drift Mode
+        run: |
+          case "$DRIFT_MODE" in
+            block|warn) echo "Drift mode: $DRIFT_MODE" ;;
+            *) echo "::error::drift-check must be block or warn, got '$DRIFT_MODE'"; exit 1 ;;
+          esac
+
+      # TEMP: stands in for the real plan below. Prints made-up values and always reports no changes.
+      - name: Drift Check (dummy)
+        id: dummy
+        if: env.DRIFT_CHECK_DUMMY == 'true'
+        run: |
+          {
+            echo "## Infra Drift Check: clean (DUMMY, mode: $DRIFT_MODE)"
+            echo ""
+            echo "Got state files for app config."
+            echo ""
+            echo "| Resource | Value (example only) |"
+            echo "|---|---|"
+            echo "| State backend | ${STATE_BACKEND} |"
+            echo "| Resource group | s141d03-prf-rg |"
+            echo "| App Configuration | s141d03-signin-prf-appcs |"
+            echo "| App Configuration SKU | standard |"
+            echo "| Web app | s141d03-signin-prfapi |"
+            echo "| Resources in state | 24 |"
+            echo ""
+            echo "No changes. Your infrastructure matches the configuration."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "result=clean" >> "$GITHUB_OUTPUT"
+
+      - name: Install Terraform
+        if: env.DRIFT_CHECK_DUMMY != 'true'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Restore State
+        if: env.DRIFT_CHECK_DUMMY != 'true'
+        uses: ./.github/actions/terraform-state
+        with:
+          mode: restore
+          backend: ${{ env.STATE_BACKEND }}
+          working-directory: ${{ env.WORKING_DIR }}
+
+      - name: Terraform Init
+        if: env.DRIFT_CHECK_DUMMY != 'true'
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          if [ "$STATE_BACKEND" = "remote" ]; then
+            terraform init -input=false -backend-config="${BACKEND_CONFIG}"
+          else
+            terraform init -input=false
+          fi
+
+      - name: Terraform Plan (read-only)
+        id: plan
+        if: env.DRIFT_CHECK_DUMMY != 'true'
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          set +e
+          terraform plan \
+            -var-file="${VAR_FILE}" \
+            -lock=false \
+            -out=drift.tfplan \
+            -no-color \
+            -detailed-exitcode > plan.log 2>&1
+          rc=$?
+          set -e
+          cat plan.log
+
+          case "$rc" in
+            0) result=clean ;;
+            2) result=drift ;;
+            *) result=error ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Infra Drift Check: $result (mode: $DRIFT_MODE)"
+            echo ""
+            if [ "$result" = "drift" ]; then
+              echo "Terraform would change these resources:"
+              echo ""
+              terraform show -json drift.tfplan | jq -r '
+                (.resource_changes // [])[]
+                | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                | "- `\(.change.actions | join("/"))` \(.address)"' || true
+              echo ""
+            fi
+            echo "<details><summary>Plan output</summary>"
+            echo ""
+            echo '```'
+            # Step summaries are capped at 1 MiB; keep well under it.
+            head -c 900000 plan.log
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$result" = "clean" ]; then
+            echo "No infra changes: safe to release."
+            exit 0
+          fi
+
+          msg="Terraform plan result '$result' (see the run summary)."
+          if [ "$result" = "drift" ]; then
+            msg="Core infra differs from Terraform. Run the infra pipeline first, or rerun with drift-check=warn."
+          fi
+
+          if [ "$DRIFT_MODE" = "block" ]; then
+            echo "::error::$msg"
+            exit 1
+          fi
+          echo "::warning::$msg Continuing because drift-check=warn."
+
+  deploy:
+    name: Deploy ${{ inputs.app || 'profile' }} (dev)
+    needs: drift-check
+    runs-on: ubuntu-latest
+
+    environment: dev-deploy
+
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Resolve Target
+        run: |
+          # app -> web app name, ACR repository and health path.
+          case "$APP" in
+            internal-api)
+              WEB_APP="s141d03-signin-internalapi"
+              IMAGE_NAME="dev/dotnet-internal-api"
+              HEALTH_PATH="/"                     # TODO: e.g. /healthcheck once the API has one
+              ;;
+            profile)
+              WEB_APP="s141d03-signin-profile"
+              IMAGE_NAME="dev/dotnet-profile"     # TODO: confirm once the profile image is built
+              HEALTH_PATH="/"                     # TODO
+              ;;
+            *)
+              echo "::error::Unknown app '$APP' (expected internal-api or profile)"
+              exit 1
+              ;;
+          esac
+
+          # Docker tag rules; also stops anything odd reaching the az commands.
+          if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::'$IMAGE_TAG' is not a valid image tag"
+            exit 1
+          fi
+
+          {
+            echo "WEB_APP=$WEB_APP"
+            echo "IMAGE_NAME=$IMAGE_NAME"
+            echo "HEALTH_PATH=$HEALTH_PATH"
+            echo "IMAGE=${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+          } >> "$GITHUB_ENV"
+
+      - name: Azure Login
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check Image Exists
+        run: |
+          if ! az acr repository show \
+            --name "$ACR_NAME" \
+            --image "${IMAGE_NAME}:${IMAGE_TAG}" \
+            --output none; then
+            echo "::error::${IMAGE_NAME}:${IMAGE_TAG} is not in ${ACR_NAME}. Recent tags:"
+            az acr repository show-tags \
+              --name "$ACR_NAME" \
+              --repository "$IMAGE_NAME" \
+              --orderby time_desc \
+              --top 10 \
+              --output tsv || true
+            exit 1
+          fi
+
+      # Cheap checks that the app can pull and run the image. Missing pieces block the release;
+      # anything the SPN isn't allowed to read is a warning only.
+      - name: Pre-deploy Checks
+        run: |
+          failed=0
+
+          state=$(az webapp show --name "$WEB_APP" --resource-group "$RESOURCE_GROUP" --query state --output tsv)
+          echo "Web app state: $state"
+          if [ "$state" != "Running" ]; then
+            echo "::error::$WEB_APP is '$state', not Running"
+            failed=1
+          fi
+
+          mi_pull=$(az webapp config show --name "$WEB_APP" --resource-group "$RESOURCE_GROUP" \
+            --query acrUseManagedIdentityCreds --output tsv)
+          echo "Pull with managed identity: $mi_pull"
+          if [ "$mi_pull" != "true" ]; then
+            echo "::error::$WEB_APP is not set to pull from ACR with its managed identity (Terraform sets this)"
+            failed=1
+          fi
+
+          principals=$(
+            {
+              az webapp identity show --name "$WEB_APP" --resource-group "$RESOURCE_GROUP" \
+                --query principalId --output tsv 2>/dev/null || true
+              az webapp identity show --name "$WEB_APP" --resource-group "$RESOURCE_GROUP" \
+                --query "userAssignedIdentities.*.principalId" --output tsv 2>/dev/null || true
+            } | grep -Ev '^(None)?$' || true
+          )
+          if [ -z "$principals" ]; then
+            echo "::error::$WEB_APP has no managed identity"
+            failed=1
+          else
+            echo "Identity principal(s): ${principals//$'\n'/ }"
+          fi
+
+          acr_id=$(az acr show --name "$ACR_NAME" --query id --output tsv 2>/dev/null || true)
+          if [ -z "$acr_id" ]; then
+            echo "::warning::Could not read registry $ACR_NAME, so AcrPull was not checked"
+          elif [ -n "$principals" ]; then
+            found=0
+            for p in $principals; do
+              if ! n=$(az role assignment list --assignee "$p" --scope "$acr_id" --include-inherited \
+                    --query "length([?roleDefinitionName=='AcrPull'])" --output tsv 2>/dev/null); then
+                echo "::warning::Could not read role assignments on $ACR_NAME, so AcrPull was not checked"
+                found=unknown
+                break
+              fi
+              if [ "${n:-0}" -gt 0 ]; then
+                found=1
+              fi
+            done
+            if [ "$found" = "0" ]; then
+              echo "::error::No identity of $WEB_APP has AcrPull on $ACR_NAME"
+              failed=1
+            elif [ "$found" = "1" ]; then
+              echo "AcrPull on $ACR_NAME: yes"
+            fi
+          fi
+
+          exit $failed
+
+      - name: Record Current Image
+        run: |
+          previous=$(az webapp config show \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query linuxFxVersion \
+            --output tsv)
+          echo "Current: $previous"
+          echo "PREVIOUS_IMAGE=${previous#DOCKER|}" >> "$GITHUB_ENV"
+
+      # Sets only the image (linuxFxVersion). Registry URL and managed-identity pull stay as Terraform set them,
+      # so no registry credentials are written to the app.
+      - name: Deploy Image
+        run: |
+          az webapp config set \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --linux-fx-version "DOCKER|${IMAGE}" \
+            --output none
+
+          az webapp restart \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP"
+
+      - name: Health Check
+        run: |
+          host=$(az webapp show \
+            --name "$WEB_APP" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query defaultHostName \
+            --output tsv)
+          url="https://${host}${HEALTH_PATH}"
+          echo "HEALTH_URL=$url" >> "$GITHUB_ENV"
+
+          # Anything below 500 means the container is up and answering.
+          deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+          while (( SECONDS < deadline )); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$url" || echo 000)
+            echo "$(date -u +%H:%M:%S) $url -> $code"
+            if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then
+              exit 0
+            fi
+            sleep 15
+          done
+
+          echo "::error::$WEB_APP did not answer healthily within ${HEALTH_TIMEOUT_SECONDS}s"
+          exit 1
+
+      - name: Deployment Summary
+        if: always()
+        run: |
+          {
+            echo "## Image Deployment: ${{ job.status }} (trigger: ${{ github.event_name }})"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Web app | ${WEB_APP:-n/a} |"
+            echo "| Image | ${IMAGE:-n/a} |"
+            echo "| Previous image | ${PREVIOUS_IMAGE:-n/a} |"
+            echo "| Health URL | ${HEALTH_URL:-n/a} |"
+            echo "| Infra drift check | ${{ needs.drift-check.outputs.result }} (mode: ${DRIFT_MODE}) |"
+            echo ""
+            echo "To roll back, run this workflow again with the previous image's tag."
+          } >> "$GITHUB_STEP_SUMMARY"
