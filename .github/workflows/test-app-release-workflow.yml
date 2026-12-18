@@ -260,7 +260,7 @@ jobs:
               ;;
             profile)
               WEB_APP="s141d03-signin-profile"
-              IMAGE_NAME="dev/dotnet-profile"     # TODO: confirm once the profile image is built
+              IMAGE_NAME="dev/profile-internal-api"     # TODO: confirm once the profile image is built
               HEALTH_PATH="/"                     # TODO
               ;;
             *)
