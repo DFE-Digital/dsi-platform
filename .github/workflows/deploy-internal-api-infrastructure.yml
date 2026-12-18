@@ -5,7 +5,7 @@ on:
     branches:
       - "**"
     paths:
-      - "terraform/**"
+      - "terraform/internal-api/deployment/**"
       - ".github/workflows/deploy-dfe-signin-services.yml"
       - ".github/actions/terraform-state/**"
 

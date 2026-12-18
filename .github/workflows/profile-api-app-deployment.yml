@@ -1,0 +1,28 @@
+name: Profile API App Deployment
+
+# Temporary branch-specific deployment workflow.
+# Calls the reusable Application Release Deployment workflow.
+#
+# Change IMAGE_TAG to the existing ACR image tag you want to deploy.
+# Push this file to trigger the deployment.
+
+on:
+  push:
+    branches:
+      - feature/DSI-9233-profile-service-poc
+    paths:
+      - ".github/workflows/profile-api-app-deployment.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy Profile API to Dev
+
+    uses: ./.github/workflows/app-release-deployment.yml
+
+    with:
+      app: profile
+      image-tag: "49629100697"

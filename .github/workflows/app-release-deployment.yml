@@ -1,61 +1,58 @@
 name: Application Release Deployment
 
-# Points a web app at an image that is already in ACR. Terraform does not track the image tag
-# (lifecycle ignore_changes in terraform/modules/linux_web_app), so a release never needs a PR.
+# Reusable workflow for deploying an existing ACR image to Azure App Service.
 #
-# Run it by hand (Actions > Deploy Image > Run workflow) to release or roll back to any tag,
-# or call it from another workflow:
+# Terraform manages the infrastructure and registry configuration.
+# Image changes are ignored using lifecycle.ignore_changes in
+# terraform/modules/linux_web_app.
 #
+# Called by service-specific workflows:
+#
+# jobs:
 #   deploy:
-#     needs: publish
-#     uses: ./.github/workflows/deploy-image.yml
+#     uses: ./.github/workflows/app-release-deployment.yml
 #     permissions:
 #       id-token: write
 #     with:
 #       app: internal-api
-#       image-tag: ${{ github.run_id }}
+#       image-tag: "12345678901"
+#
+# Supported applications:
+#   - internal-api
+#   - profile
+#
+# To roll back, call this workflow again with a previous image tag.
 
 on:
-  workflow_dispatch:
-    inputs:
-      app:
-        description: "Which web app to deploy to"
-        type: choice
-        options:
-          - internal-api
-          - profile
-        default: internal-api
-      image-tag:
-        description: "Image tag in ACR (the build summary's Tag, e.g. 12345678901)"
-        type: string
-        required: true
-
   workflow_call:
     inputs:
       app:
-        description: "internal-api or profile"
-        type: string
+        description: "Application to deploy: internal-api or profile"
         required: true
+        type: string
+
       image-tag:
-        description: "Image tag in ACR"
-        type: string
+        description: "Existing image tag in Azure Container Registry"
         required: true
+        type: string
 
 permissions: {}
 
-# One release per app at a time; a second run waits rather than cancelling a half-done swap.
+# Only one deployment per application at a time.
+# Additional deployments wait instead of cancelling an active deployment.
 concurrency:
   group: deploy-image-${{ inputs.app }}
   cancel-in-progress: false
 
 env:
   ACR_NAME: s141d03signinshdcr
-  RESOURCE_GROUP: s141d03-prf-rg # TODO: confirm (naming standard for the profile platform RG)
+  RESOURCE_GROUP: s141d03-signin-prf-rg
   HEALTH_TIMEOUT_SECONDS: "300"
 
 jobs:
   deploy:
     name: Deploy ${{ inputs.app }}:${{ inputs.image-tag }} (dev)
+
     runs-on: ubuntu-latest
 
     environment: dev-deploy
@@ -64,126 +61,252 @@ jobs:
       id-token: write
 
     steps:
+
+      # -------------------------------------------------------
+      # 1. Resolve application configuration
+      # -------------------------------------------------------
+
       - name: Resolve Target
         env:
           APP: ${{ inputs.app }}
           IMAGE_TAG: ${{ inputs.image-tag }}
+
+        shell: bash
+
         run: |
-          # app -> web app name, ACR repository and health path.
+          set -euo pipefail
+
           case "$APP" in
+
             internal-api)
-              WEB_APP="s141d03-signin-prfapi"     # TODO: confirm web app name
+              WEB_APP="s141d03-signin-internalapi"
               IMAGE_NAME="dev/dotnet-internal-api"
-              HEALTH_PATH="/"                     # TODO: e.g. /healthcheck once the API has one
+              HEALTH_PATH="/"
               ;;
+
             profile)
-              WEB_APP="s141d03-signin-prf"        # TODO: confirm web app name
-              IMAGE_NAME="dev/profile-internal-api"     # TODO: confirm once the profile image is built
-              HEALTH_PATH="/"                     # TODO
+              WEB_APP="s141d03-signin-profile"
+              IMAGE_NAME="dev/profile-internal-api"
+              HEALTH_PATH="/"
               ;;
+
             *)
-              echo "::error::Unknown app '$APP' (expected internal-api or profile)"
+              echo "::error::Unknown application '$APP'"
+              echo "Expected internal-api or profile"
               exit 1
               ;;
+
           esac
 
-          # Docker tag rules; also stops anything odd reaching the az commands.
+          # Validate Docker image tag.
           if ! [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
-            echo "::error::'$IMAGE_TAG' is not a valid image tag"
+            echo "::error::Invalid image tag: $IMAGE_TAG"
             exit 1
           fi
+
+          IMAGE="${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+
+          echo "Application: $APP"
+          echo "Web App: $WEB_APP"
+          echo "ACR Repository: $IMAGE_NAME"
+          echo "Image Tag: $IMAGE_TAG"
+          echo "Full Image: $IMAGE"
 
           {
             echo "WEB_APP=$WEB_APP"
             echo "IMAGE_NAME=$IMAGE_NAME"
             echo "HEALTH_PATH=$HEALTH_PATH"
             echo "IMAGE_TAG=$IMAGE_TAG"
-            echo "IMAGE=${ACR_NAME}.azurecr.io/${IMAGE_NAME}:${IMAGE_TAG}"
+            echo "IMAGE=$IMAGE"
           } >> "$GITHUB_ENV"
 
+      # -------------------------------------------------------
+      # 2. Authenticate with Azure using OIDC
+      # -------------------------------------------------------
+
       - name: Azure Login
+
         uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
+
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # -------------------------------------------------------
+      # 3. Verify image exists in ACR
+      # -------------------------------------------------------
+
       - name: Check Image Exists
+
+        shell: bash
+
         run: |
-          if ! az acr repository show \
-            --name "$ACR_NAME" \
-            --image "${IMAGE_NAME}:${IMAGE_TAG}" \
+          set -euo pipefail
+
+          echo "Checking image:"
+          echo "${IMAGE_NAME}:${IMAGE_TAG}"
+
+          if ! az acr manifest show-metadata \
+            --registry "$ACR_NAME" \
+            --name "${IMAGE_NAME}:${IMAGE_TAG}" \
             --output none; then
-            echo "::error::${IMAGE_NAME}:${IMAGE_TAG} is not in ${ACR_NAME}. Recent tags:"
+
+            echo "::error::Image not found in ACR"
+            echo "Registry: $ACR_NAME"
+            echo "Repository: $IMAGE_NAME"
+            echo "Tag: $IMAGE_TAG"
+
+            echo "Recent available tags:"
+
             az acr repository show-tags \
               --name "$ACR_NAME" \
               --repository "$IMAGE_NAME" \
               --orderby time_desc \
               --top 10 \
-              --output tsv || true
+              --output table || true
+
             exit 1
           fi
 
+          echo "Image exists in ACR."
+
+      # -------------------------------------------------------
+      # 4. Record currently deployed image
+      # -------------------------------------------------------
+
       - name: Record Current Image
+
+        shell: bash
+
         run: |
+          set -euo pipefail
+
           previous=$(az webapp config show \
             --name "$WEB_APP" \
             --resource-group "$RESOURCE_GROUP" \
             --query linuxFxVersion \
             --output tsv)
-          echo "Current: $previous"
-          echo "PREVIOUS_IMAGE=${previous#DOCKER|}" >> "$GITHUB_ENV"
 
-      # Sets only the image (linuxFxVersion). Registry URL and managed-identity pull stay as Terraform set them,
-      # so no registry credentials are written to the app.
+          echo "Currently deployed configuration:"
+          echo "$previous"
+
+          PREVIOUS_IMAGE="${previous#DOCKER|}"
+
+          echo "PREVIOUS_IMAGE=$PREVIOUS_IMAGE" >> "$GITHUB_ENV"
+
+          echo "Previous image: $PREVIOUS_IMAGE"
+
+      # -------------------------------------------------------
+      # 5. Deploy selected container image
+      # -------------------------------------------------------
+
       - name: Deploy Image
+
+        shell: bash
+
         run: |
+          set -euo pipefail
+
+          echo "Deploying image:"
+          echo "$IMAGE"
+
+          echo "Target Web App:"
+          echo "$WEB_APP"
+
+          # Update only linuxFxVersion.
+          # Terraform continues to manage registry authentication
+          # and the user-assigned managed identity.
+
           az webapp config set \
             --name "$WEB_APP" \
             --resource-group "$RESOURCE_GROUP" \
             --linux-fx-version "DOCKER|${IMAGE}" \
             --output none
 
+          echo "Container image configuration updated."
+
+          echo "Restarting Web App..."
+
           az webapp restart \
             --name "$WEB_APP" \
             --resource-group "$RESOURCE_GROUP"
 
+          echo "Web App restart requested."
+
+      # -------------------------------------------------------
+      # 6. Health check
+      # -------------------------------------------------------
+
       - name: Health Check
+
+        shell: bash
+
         run: |
+          set -euo pipefail
+
           host=$(az webapp show \
             --name "$WEB_APP" \
             --resource-group "$RESOURCE_GROUP" \
             --query defaultHostName \
             --output tsv)
+
           url="https://${host}${HEALTH_PATH}"
+
           echo "HEALTH_URL=$url" >> "$GITHUB_ENV"
 
-          # Anything below 500 means the container is up and answering.
+          echo "Checking application health:"
+          echo "$url"
+
           deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+
           while (( SECONDS < deadline )); do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 15 "$url" || echo 000)
+
+            code=$(curl \
+              --silent \
+              --output /dev/null \
+              --write-out '%{http_code}' \
+              --max-time 15 \
+              "$url" || true)
+
             echo "$(date -u +%H:%M:%S) $url -> $code"
-            if [[ "$code" =~ ^[1-4][0-9][0-9]$ ]]; then
+
+            # HTTP 2xx indicates a successful response.
+            if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
+              echo "Application health check passed."
               exit 0
             fi
+
             sleep 15
+
           done
 
-          echo "::error::$WEB_APP did not answer healthily within ${HEALTH_TIMEOUT_SECONDS}s"
+          echo "::error::Application did not become healthy within ${HEALTH_TIMEOUT_SECONDS} seconds"
+
           exit 1
 
+      # -------------------------------------------------------
+      # 7. Deployment summary
+      # -------------------------------------------------------
+
       - name: Deployment Summary
+
         if: always()
+
+        shell: bash
+
+        env:
+          JOB_STATUS: ${{ job.status }}
+          APP: ${{ inputs.app }}
+
         run: |
           {
-            echo "## Image Deployment: ${{ job.status }}"
+            echo "## Application Release Deployment"
             echo ""
-            echo "| | |"
+            echo "**Status:** $JOB_STATUS"
+            echo ""
+            echo "| Property | Value |"
             echo "|---|---|"
-            echo "| Web app | ${WEB_APP:-n/a} |"
-            echo "| Image | ${IMAGE:-n/a} |"
-            echo "| Previous image | ${PREVIOUS_IMAGE:-n/a} |"
-            echo "| Health URL | ${HEALTH_URL:-n/a} |"
-            echo ""
-            echo "To roll back, run this workflow again with the previous image's tag."
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "| Environment | dev-deploy |"
+            echo "| Application | $APP |"
+            echo "| Web App | ${WEB_APP:-n/a} |"
