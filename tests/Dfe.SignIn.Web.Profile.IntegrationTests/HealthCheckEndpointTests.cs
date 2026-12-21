@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using Assert = Xunit.Assert;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Assert = Xunit.Assert;
 
 namespace Dfe.SignIn.Web.Profile.IntegrationTests;
 
