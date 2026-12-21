@@ -19,6 +19,7 @@ Each service owns its own endpoints and reports only the dependencies it actuall
 - Status values follow ASP.NET Core: `Healthy`, `Degraded`, `Unhealthy`. The overall status is the worst individual status.
 - Readiness returns HTTP `200` for `Healthy` and `Degraded`, and HTTP `503` for `Unhealthy`.
 - Health endpoints are mapped before logging enrichment, routing and authentication, so they are anonymous and do not need `AllowAnonymous`.
+- Access control is intentionally not implemented in the application. Readiness (`/v2/healthcheck`) lists dependency names and statuses, so it should be restricted at the network layer (for example a Front Door WAF rule limited to trusted monitoring sources, plus locking the origin to Front Door). Ping can remain public. This is deployment work tracked under DSI-9014. If restriction cannot be guaranteed before production, the readiness body can be reduced to the overall status.
 - Health endpoints are excluded from tracing via `AddServiceDefaults(["/v2/healthcheck"])` in each app's `Program.cs` (SelectOrganisation does not call `AddServiceDefaults` and configures Azure Monitor directly, so it has no exclusion).
 - Response bodies must never contain secrets, connection strings or exception details.
 
@@ -84,7 +85,7 @@ Profile liveness (`/v2/healthcheck/ping`) runs only the `self` check, tagged `li
 - InternalApi is a hard dependency of Profile, so Profile reports a single `internal-api` check (`src/Dfe.SignIn.Web.Profile/HealthChecks/InternalApiHealthCheck.cs`).
 - The check calls InternalApi's **ping** endpoint, not its readiness endpoint. This confirms InternalApi is reachable without cascading InternalApi's own dependency failures (its Redis, SQL, Service Bus) into every consumer.
 - Profile does not show InternalApi's `checks[]`, servers or downstream dependencies. Those belong to InternalApi's own health endpoint.
-- It uses its own unauthenticated `HttpClient` (base address and proxy rule from `InternalApiClientOptions`) with a 5s timeout, not the standard InternalApi client, whose retries would delay the probe.
+- It uses its own unauthenticated `HttpClient` (base address and proxy rule from `InternalApiClientOptions`) with a 5s timeout, not the standard InternalApi client, whose retries would delay the probe. Automatic redirects are disabled, so a redirect response is reported as `Unhealthy`.
 - Per-instance health (multiple servers behind one address) is handled by the platform load balancer probes and Azure Monitor, not by Profile.
 
 ### Redis checks
@@ -150,7 +151,7 @@ Monitoring written for the Node format must not be pointed at .NET endpoints wit
 - Is InternalApi's `/v2/healthcheck/ping` reachable anonymously from Profile in every environment (it is mapped before authentication in `Program.cs`, but gateway rules may differ)?
 - Should the `internal-api` check cache its result, and for how long?
 - Does the `internal-api` check need any package beyond `HttpClient`?
-- Should `/v2/healthcheck` be publicly reachable, or restricted to monitoring sources (and how)? Ping can stay open. Decide with DevOps alongside DSI-9014.
+- Should `/v2/healthcheck` be publicly reachable, or restricted to monitoring sources? Direction agreed: restrict readiness at the network layer, leave ping open. Implementation and origin lock-down are DevOps work under DSI-9014.
 - What do the live probes, deployed routing and DSI-9014 monitoring currently call? The current targets for `/v2/healthcheck` are unverified.
 - Which other Redis stores, SQL contexts and downstream APIs should fail readiness for InternalApi, PublicApi, Help and SelectOrganisation?
 - Should PublicApi's application-topic Service Bus check be `Degraded` rather than `Unhealthy`? The audit-topic decision is already `Degraded`.

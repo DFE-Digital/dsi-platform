@@ -1,6 +1,10 @@
 using System.Net;
+using Dfe.SignIn.InternalApi.Client;
+using Dfe.SignIn.Web.Profile.Configuration;
 using Dfe.SignIn.Web.Profile.HealthChecks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace Dfe.SignIn.Web.Profile.UnitTests.HealthChecks;
@@ -51,6 +55,36 @@ public sealed class InternalApiHealthCheckTests
         var result = await CreateCheck(handler).CheckHealthAsync(CreateContext());
 
         Assert.AreEqual(HealthStatus.Unhealthy, result.Status);
+    }
+
+    [TestMethod]
+    public async Task CheckHealthAsync_Redirect_ReturnsUnhealthy()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.Redirect));
+
+        var result = await CreateCheck(handler).CheckHealthAsync(CreateContext());
+
+        Assert.AreEqual(HealthStatus.Unhealthy, result.Status);
+    }
+
+    [TestMethod]
+    public void AddInternalApiHealthCheck_ConfiguresClientHandlerWithoutRedirects()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IOptions<InternalApiClientOptions>>(new InternalApiClientOptions {
+            BaseAddress = new Uri("https://internal.test"),
+        });
+        services.AddInternalApiHealthCheck();
+        using var provider = services.BuildServiceProvider();
+
+        HttpMessageHandler? handler = provider.GetRequiredService<IHttpMessageHandlerFactory>()
+            .CreateHandler(InternalApiHealthCheck.HttpClientName);
+        while (handler is DelegatingHandler delegating) {
+            handler = delegating.InnerHandler;
+        }
+
+        Assert.IsInstanceOfType<HttpClientHandler>(handler);
+        Assert.IsFalse(((HttpClientHandler)handler!).AllowAutoRedirect);
     }
 
     [TestMethod]
