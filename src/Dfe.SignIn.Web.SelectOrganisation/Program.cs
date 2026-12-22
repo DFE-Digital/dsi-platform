@@ -32,7 +32,7 @@ if (builder.Configuration.GetSection("AzureMonitor").Exists()) {
 // Add services to the container.
 builder.Services.AddControllersWithViews().AddDsiMvcExtensions();
 builder.Services.ConfigureDsiAntiforgeryCookie();
-builder.Services.AddPlatformHealthChecks();
+builder.Services.AddHealthChecks();
 
 builder.Services
     .ConfigureDfeSignInJsonSerializerOptions()
@@ -83,9 +83,7 @@ if (builder.Environment.IsEnvironment("Local")) {
     builder.Services.AddNullInteractor<WriteToAuditRequest, WriteToAuditResponse>();
 }
 
-builder.Services
-    .AddAuditingWithServiceBus(builder.Configuration, builder.Environment)
-    .AddAuditHealthCheck(builder.Configuration, azureTokenCredential, builder.Environment);
+builder.Services.AddAuditingWithServiceBus(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 

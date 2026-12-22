@@ -20,7 +20,7 @@ Each service owns its own endpoints and reports only the dependencies it actuall
 - Readiness returns HTTP `200` for `Healthy` and `Degraded`, and HTTP `503` for `Unhealthy`.
 - Health endpoints are mapped before logging enrichment, routing and authentication, so they are anonymous and do not need `AllowAnonymous`.
 - Access control is intentionally not implemented in the application. Readiness (`/v2/healthcheck`) lists dependency names and statuses, so it should be restricted at the network layer (for example a Front Door WAF rule limited to trusted monitoring sources, plus locking the origin to Front Door). Ping can remain public. This is deployment work tracked under DSI-9014. If restriction cannot be guaranteed before production, the readiness body can be reduced to the overall status.
-- Health endpoints are excluded from tracing via `AddServiceDefaults(["/v2/healthcheck"])` in each app's `Program.cs` (SelectOrganisation does not call `AddServiceDefaults` and configures Azure Monitor directly, so it has no exclusion).
+- Health endpoints are excluded from tracing via `AddServiceDefaults(["/v2/healthcheck"])` in each app's `Program.cs`.
 - Response bodies must never contain secrets, connection strings or exception details.
 
 ## Current implementation
@@ -36,12 +36,12 @@ Each service owns its own endpoints and reports only the dependencies it actuall
 | Tracing exclusions | `src/Dfe.SignIn.ServiceDefaults/Extensions.cs` |
 | Packages | `AspNetCore.HealthChecks.Redis`, `AspNetCore.HealthChecks.AzureServiceBus` and `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` in `Directory.Packages.props` |
 
-Apps wired with `AddPlatformHealthChecks()` and `UseHealthChecks()`: PublicApi, InternalApi, Help, SelectOrganisation and Profile.
+Apps wired with `AddPlatformHealthChecks()` and `UseHealthChecks()`: PublicApi, InternalApi and Profile. Help and SelectOrganisation still use the basic `AddHealthChecks()` and are out of scope for now.
 
 Known limitations of the current implementation:
 
 - SQL checks use `CanConnectAsync` with a five-second health-check timeout, which cancels the check independently of the context's 15s connection timeout and retry policy. Cancellation is cooperative, so this is not a hard five-second HTTP response deadline. Application database settings are unchanged.
-- Application-topic Service Bus checks exist only for PublicApi. The audit-topic check is registered for Profile, InternalApi, PublicApi and SelectOrganisation outside the `Local` environment. In `Local`, audit events are logged instead and no audit-topic check is registered.
+- Application-topic Service Bus checks exist only for PublicApi. The audit-topic check is registered for Profile, InternalApi and PublicApi outside the `Local` environment. In `Local`, audit events are logged instead and no audit-topic check is registered.
 - Only Profile checks InternalApi; other apps have not been reviewed individually.
 - `totalDuration` in the response can round to `0`, so assertions must treat it as non-negative.
 
@@ -99,7 +99,7 @@ Profile liveness (`/v2/healthcheck/ping`) runs only the `self` check, tagged `li
 2. Dependency checks live with the project that owns the dependency, so every app gets them by registering the dependency:
    - Redis: per cache store, in `SetupRedisCacheStore`.
    - SQL: per `DbContext`, in the Entity Framework gateway registration.
-   - Audit Service Bus topic: `AddDsiAuditing` includes `AddAuditHealthCheck` automatically. PublicApi and SelectOrganisation call `AddAuditHealthCheck` explicitly alongside `AddAuditingWithServiceBus`. No audit check is registered in `Local`.
+   - Audit Service Bus topic: `AddDsiAuditing` includes `AddAuditHealthCheck` automatically. PublicApi calls `AddAuditHealthCheck` explicitly alongside `AddAuditingWithServiceBus`. No audit check is registered in `Local`.
    - Application Service Bus topic: currently registered in PublicApi; moving it into the shared gateway remains follow-up work.
 3. Tags describe role, not app: `live`, `ready`, plus a dependency tag such as `cache`, `database`, `messaging` or `api`. Ping runs `live`; readiness runs everything.
 4. Audit-topic failures use `failureStatus: Degraded` by decision, so an audit-only failure does not remove an instance from readiness. Redis, SQL, InternalApi and PublicApi's application-topic checks currently use `Unhealthy`. This reporting policy does not change application error handling or guarantee that audit events are buffered.
@@ -153,7 +153,7 @@ Monitoring written for the Node format must not be pointed at .NET endpoints wit
 - Does the `internal-api` check need any package beyond `HttpClient`?
 - Should `/v2/healthcheck` be publicly reachable, or restricted to monitoring sources? Direction agreed: restrict readiness at the network layer, leave ping open. Implementation and origin lock-down are DevOps work under DSI-9014.
 - What do the live probes, deployed routing and DSI-9014 monitoring currently call? The current targets for `/v2/healthcheck` are unverified.
-- Which other Redis stores, SQL contexts and downstream APIs should fail readiness for InternalApi, PublicApi, Help and SelectOrganisation?
+- Which other Redis stores, SQL contexts and downstream APIs should fail readiness for InternalApi and PublicApi (and later Help and SelectOrganisation)?
 - Should PublicApi's application-topic Service Bus check be `Degraded` rather than `Unhealthy`? The audit-topic decision is already `Degraded`.
 - How should the function app expose health, given it does not use the ASP.NET middleware? (Deferred.)
 - How should the overall cross-service view be built (dashboard or workbook, alert routing)? (DSI-9014.)
