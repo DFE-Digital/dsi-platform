@@ -3,6 +3,8 @@ using Azure.Messaging.ServiceBus;
 using Dfe.SignIn.Base.Framework;
 using Dfe.SignIn.Core.Contracts.Applications;
 using Dfe.SignIn.Gateways.ServiceBus;
+using Dfe.SignIn.WebFramework.Configuration;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Dfe.SignIn.PublicApi.Configuration;
 
@@ -66,7 +68,9 @@ public static class ServiceBusIntegrationExtensions
                 fullyQualifiedNamespace: options.Namespace,
                 topicName: applicationsTopicOptions.TopicName,
                 tokenCredential,
-                name: $"topic:{applicationsTopicOptions.TopicName}"
+                name: $"topic:{applicationsTopicOptions.TopicName}",
+                failureStatus: HealthStatus.Unhealthy,
+                tags: [HealthCheckExtensions.ReadyTag, "messaging"]
             );
         }
     }

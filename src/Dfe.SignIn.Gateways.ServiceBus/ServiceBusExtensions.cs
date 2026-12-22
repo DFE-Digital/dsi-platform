@@ -8,6 +8,7 @@ using Dfe.SignIn.WebFramework.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -98,7 +99,48 @@ public static class ServiceBusExtensions
         return services
             .SetupAuditContext()
             .AddServiceBusClient(configuration, tokenCredential)
-            .AddAuditingWithServiceBus(configuration, environment);
+            .AddAuditingWithServiceBus(configuration, environment)
+            .AddAuditHealthCheck(configuration, tokenCredential, environment);
+    }
+
+    /// <summary>
+    /// Registers a readiness check for the audit topic, reporting failures as degraded.
+    /// No check is registered in Local, where auditing writes to the log instead.
+    /// </summary>
+    /// <param name="services">The services collection.</param>
+    /// <param name="configuration">The root configuration.</param>
+    /// <param name="tokenCredential">Token credential to connect to Azure Service Bus.</param>
+    /// <param name="environment">The hosting environment.</param>
+    /// <returns>The services collection for chaining.</returns>
+    public static IServiceCollection AddAuditHealthCheck(
+        this IServiceCollection services,
+        IConfigurationRoot configuration,
+        TokenCredential tokenCredential,
+        IHostEnvironment environment)
+    {
+        ExceptionHelpers.ThrowIfArgumentNull(services, nameof(services));
+        ExceptionHelpers.ThrowIfArgumentNull(configuration, nameof(configuration));
+        ExceptionHelpers.ThrowIfArgumentNull(tokenCredential, nameof(tokenCredential));
+        ExceptionHelpers.ThrowIfArgumentNull(environment, nameof(environment));
+
+        if (environment.IsEnvironment("Local")) {
+            return services;
+        }
+
+        var topicOptions = configuration.GetServiceBusTopicOptions("ServiceBus:AuditTopic")
+            ?? throw new InvalidOperationException("Missing topic options.");
+
+        services.AddHealthChecks().AddAzureServiceBusTopic(
+            fullyQualifiedNamespace: configuration.GetRequiredSection("ServiceBus:Namespace").Value
+                ?? throw new InvalidOperationException("Missing Service Bus namespace."),
+            topicName: topicOptions.TopicName,
+            tokenCredential,
+            name: $"servicebus-audit-{topicOptions.TopicName}",
+            failureStatus: HealthStatus.Degraded,
+            tags: [HealthCheckExtensions.ReadyTag, "messaging"],
+            timeout: TimeSpan.FromSeconds(5));
+
+        return services;
     }
 
     /// <summary>

@@ -61,7 +61,7 @@ builder.Services
 builder.Services.SetupEndpoints();
 builder.Services.SetupSwagger();
 builder.Services.SetupScopedSession();
-builder.Services.AddHealthChecks();
+builder.Services.AddPlatformHealthChecks();
 
 builder.Services
     .AddInteractionFramework();
@@ -86,7 +86,9 @@ if (builder.Environment.IsEnvironment("Local")) {
     builder.Services.AddNullInteractor<WriteToAuditRequest, WriteToAuditResponse>();
 }
 
-builder.Services.AddAuditingWithServiceBus(builder.Configuration, builder.Environment);
+builder.Services
+    .AddAuditingWithServiceBus(builder.Configuration, builder.Environment)
+    .AddAuditHealthCheck(builder.Configuration, azureTokenCredential, builder.Environment);
 
 builder.Services
     .SetupRedisCacheStore(DistributedCacheKeys.SelectOrganisationSessions,

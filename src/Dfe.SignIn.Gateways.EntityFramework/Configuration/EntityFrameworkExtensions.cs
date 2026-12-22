@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Dfe.SignIn.Gateways.EntityFramework.Configuration;
 
@@ -120,6 +121,11 @@ public static class EntityFrameworkExtensions
             UserID = dbUsername,
             Password = dbPassword,
             Encrypt = true,
+            // TODO: SECURITY - TrustServerCertificate = true disables validation of the SQL Server
+            // certificate, so TLS protects against eavesdropping but not impersonation
+            // (man-in-the-middle). Investigate setting this to false (or removing it), ensuring
+            // each environment's SQL Server presents a certificate from a trusted CA, or install
+            // the issuing CA on the hosts. Keep true only for Local development if required.
             TrustServerCertificate = true,
             ConnectTimeout = 15,
         };
@@ -136,5 +142,15 @@ public static class EntityFrameworkExtensions
                 options.AddInterceptors(commandInterceptor);
             }
         });
+
+        // "ready" matches HealthCheckExtensions.ReadyTag in Dfe.SignIn.WebFramework.
+        services.AddHealthChecks().AddDbContextCheck<TDbContext>(
+            name: $"sql-{typeof(TDbContext).Name}",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["ready", "database"]
+        );
+        services.Configure<HealthCheckServiceOptions>(options =>
+            options.Registrations.Single(registration => registration.Name == $"sql-{typeof(TDbContext).Name}")
+                .Timeout = TimeSpan.FromSeconds(5));
     }
 }

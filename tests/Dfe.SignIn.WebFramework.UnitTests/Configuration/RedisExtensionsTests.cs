@@ -2,6 +2,8 @@ using Dfe.SignIn.WebFramework.Configuration;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace Dfe.SignIn.WebFramework.UnitTests.Configuration;
 
@@ -79,6 +81,23 @@ public sealed class RedisExtensionsTests
                 descriptor.ServiceType == typeof(IDistributedCache)
             )
         );
+    }
+
+    [TestMethod]
+    public void SetupRedisCacheStore_RegistersNamedHealthCheckPerStore_WithoutDuplicates()
+    {
+        var configuration = CreateFakeRedisConfiguration();
+        var services = new ServiceCollection();
+
+        RedisExtensions.SetupRedisCacheStore(services, "KeyA", configuration);
+        RedisExtensions.SetupRedisCacheStore(services, "KeyA", configuration);
+        RedisExtensions.SetupRedisCacheStore(services, "KeyB", configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var names = provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>()
+            .Value.Registrations.Select(r => r.Name).ToList();
+
+        CollectionAssert.AreEquivalent(new[] { "redis-KeyA", "redis-KeyB" }, names);
     }
 
     #endregion

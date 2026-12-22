@@ -91,7 +91,10 @@ builder.Services
 // API clients / Entra
 builder.Services
     .AddEntraDelegatedServices()
-    .AddUsersApiClient(tokenCredential);
+    .AddUsersApiClient(tokenCredential)
+    .AddInternalApiHealthCheck();
+
+builder.Services.AddPlatformHealthChecks();
 
 // Local-only overrides
 // Allow self-signed IdP certificates on the OIDC backchannel in Local only.

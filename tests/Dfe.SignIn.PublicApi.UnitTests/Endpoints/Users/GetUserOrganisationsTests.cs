@@ -84,7 +84,7 @@ public sealed class GetUserOrganisationsTests
 
         var response = ok.Value!.First();
         Assert.AreEqual(FakeOrganisationWithLocalAuthority.Id, response.Id);
-        Assert.AreEqual(FakeOrganisationWithLocalAuthority.LocalAuthority.Id, response.LocalAuthority.Id);
+        Assert.AreEqual(FakeOrganisationWithLocalAuthority.LocalAuthority!.Id, response.LocalAuthority!.Id);
         Assert.AreEqual(FakeOrganisationWithLocalAuthority.LocalAuthority.Code, response.LocalAuthority.Code);
         Assert.AreEqual(FakeOrganisationWithLocalAuthority.LocalAuthority.Name, response.LocalAuthority.Name);
 
