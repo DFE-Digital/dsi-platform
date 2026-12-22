@@ -91,6 +91,6 @@ public static class HealthCheckExtensions
             totalDuration = report.TotalDuration.TotalMilliseconds
         });
         context.Response.ContentType = "application/json";
-        await context.Response.WriteAsync(result);
+        await context.Response.WriteAsync(result, CancellationToken.None);
     }
 }

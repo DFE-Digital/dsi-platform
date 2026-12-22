@@ -84,7 +84,7 @@ public sealed class InternalApiHealthCheckTests
         }
 
         Assert.IsInstanceOfType<HttpClientHandler>(handler);
-        Assert.IsFalse(((HttpClientHandler)handler!).AllowAutoRedirect);
+        Assert.IsFalse(((HttpClientHandler)handler).AllowAutoRedirect);
     }
 
     [TestMethod]
