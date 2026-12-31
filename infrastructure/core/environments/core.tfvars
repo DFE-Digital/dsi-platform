@@ -1,0 +1,2 @@
+environment = "tran"
+location    = "westeurope"
